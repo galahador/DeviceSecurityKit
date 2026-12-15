@@ -188,6 +188,8 @@ public final class SwizzlingDetector {
         var classCount: UInt32 = 0
         guard let classList = objc_copyClassList(&classCount) else { return false }
         defer { free(UnsafeMutableRawPointer(classList)) }
+        let appImageC = strdup(appImagePath)
+        defer { free(appImageC) }
         
         let classes = UnsafeRawPointer(classList)
             .bindMemory(to: AnyClass.self, capacity: Int(classCount))
@@ -195,9 +197,7 @@ public final class SwizzlingDetector {
         for i in 0..<Int(classCount) {
             let cls: AnyClass = classes[i]
             
-            guard let classImageName = class_getImageName(cls) else { continue }
-            let classImage = String(cString: classImageName)
-            guard classImage == appImagePath else { continue }
+            guard let classImageName = class_getImageName(cls), strcmp(classImageName, appImageC) == 0 else { continue }
             
             var methodCount: UInt32 = 0
             guard let methods = class_copyMethodList(cls, &methodCount) else { continue }

@@ -11,6 +11,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     // MARK: - Private Properties
     private var monitoringTimer: DispatchSourceTimer?
+    private let timerLock = NSLock()
     private let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
     
     private let stateQueue = DispatchQueue(
@@ -301,7 +302,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await withCheckedContinuation { continuation in
-            timerQueue.async { [weak self] in
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self else {
                     continuation.resume(returning: SecurityResult(threats: [], evidence: [:]))
                     return
@@ -383,17 +384,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         timerQueue.async { [weak self] in
             guard let self else { return }
             self.runChecks()
-            if self.stateQueue.sync(execute: { self.isMonitoring }) {
-                self.scheduleNextCheck()
-            }
+            self.scheduleNextCheck()
         }
     }
-    
+
     public func stopMonitoring() {
-        timerQueue.sync {
-            monitoringTimer?.cancel()
-            monitoringTimer = nil
-        }
         let (threatContinuationsToFinish, statusContinuationsToFinish): (
             [AsyncStream<ThreatEvent>.Continuation],
             [AsyncStream<SecurityStatus>.Continuation]
@@ -407,6 +402,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             _statusContinuations.removeAll()
             return (threatContinuations, statusContinuations)
         }
+        timerLock.lock()
+        monitoringTimer?.cancel()
+        monitoringTimer = nil
+        timerLock.unlock()
         for continuation in threatContinuationsToFinish {
             continuation.finish()
         }
@@ -444,21 +443,21 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     private func scheduleNextCheck() {
         let interval = stateQueue.sync { _currentInterval }
-        
+
+        timerLock.lock()
+        defer { timerLock.unlock() }
+        guard stateQueue.sync(execute: { isMonitoring }) else { return }
+
         let timer = DispatchSource.makeTimerSource(queue: timerQueue)
         timer.schedule(deadline: .now() + interval)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
             self.runChecks()
-            if self.stateQueue.sync(execute: { self.isMonitoring }) {
-                self.scheduleNextCheck()
-            }
+            self.scheduleNextCheck()
         }
-        timerQueue.async { [weak self] in
-            self?.monitoringTimer?.cancel()
-            self?.monitoringTimer = timer
-            timer.resume()
-        }
+        monitoringTimer?.cancel()
+        monitoringTimer = timer
+        timer.resume()
     }
     
     private static let logger = SecurityLogger.security(subsystem: "SecurityMonitor")
@@ -479,6 +478,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
                                 diagnostics: inout [String: DetectorDiagnostic],
                                 _ body: @escaping () -> T) -> T? {
         let start = Date()
+        if Thread.isMainThread {
+            let value = body()
+            diagnostics[name] = DetectorDiagnostic(duration: Date().timeIntervalSince(start), timedOut: false)
+            return value
+        }
         var result: T?
         let group = DispatchGroup()
         group.enter()
