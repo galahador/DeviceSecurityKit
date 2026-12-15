@@ -513,6 +513,86 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         return result
     }
     
+    private struct DetectorEntry {
+        let threat: SecurityThreat
+        let enabled: Bool
+        let run: () -> Bool
+        let evidence: () -> [String]
+    }
+    
+    private func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
+#if DEBUG
+        let emulatorEnabled = false
+#else
+        let emulatorEnabled = cfg.emulatorCheckEnabled
+#endif
+        return [
+            DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
+                          run: { JailbreakDetector.isJailbroken() },
+                          evidence: { JailbreakDetector.getDetectionDetails() }),
+            DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
+                          run: { DebuggerDetector.isDebuggerAttached() },
+                          evidence: { DebuggerDetector.getDetectionResults().filter { $0.value }.map { $0.key } }),
+            DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
+                          run: { EmulatorDetector.isEmulator() },
+                          evidence: { EmulatorDetector.detectEmulator().detectionMethods }),
+            DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
+                          run: { ReverseEngineeringDetector.isReverseEngineered() },
+                          evidence: { ["reverseEngineeringToolDetected"] }),
+            DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
+                          run: { AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) },
+                          evidence: { ["integrityCheckFailed"] }),
+            DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
+                          run: { provider?.isScreenBeingRecorded() ?? false },
+                          evidence: { ["screenBeingRecorded"] }),
+            DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
+                          run: { HookDetector.isFunctionHooked() },
+                          evidence: { HookDetector.collectEvidence() }),
+            DetectorEntry(threat: .pinningBypassed, enabled: cfg.pinningBypassDetectionEnabled,
+                          run: { CertificatePinningDetector.isPinningBypassed() },
+                          evidence: { ["pinningBypassDetected"] }),
+            DetectorEntry(threat: .vpnDetected, enabled: cfg.vpnProxyDetectionEnabled,
+                          run: { VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs) },
+                          evidence: { ["vpnConnectionActive"] }),
+            DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
+                          run: { VPNProxyDetector.isProxyActive() },
+                          evidence: { ["proxyConfigured"] }),
+            DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
+                          run: { SwizzlingDetector.isSwizzled() },
+                          evidence: { ["methodSwizzlingDetected"] }),
+            DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
+                          run: { FridaDetector.isFridaDetected(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) },
+                          evidence: { FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) }),
+            DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,
+                          run: { AttestationDetector.isAttestationFailed() },
+                          evidence: { ["attestationFailed"] }),
+            DetectorEntry(threat: .dskTampered, enabled: true,
+                          run: { DSKIntegrityChecker.isDSKCompromised() },
+                          evidence: { ["dskIntegrityCheckFailed"] }),
+            DetectorEntry(threat: .repackaged, enabled: cfg.antiRepackagingEnabled,
+                          run: { RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash) },
+                          evidence: { ["signingCertificateMismatch"] }),
+            DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
+                          run: { ScreenshotDetector.wasScreenshotTaken() },
+                          evidence: { ["screenshotDetectedInWindow"] }),
+            DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
+                          run: { DylibInjectionDetector.isDylibInjected() },
+                          evidence: { DylibInjectionDetector.collectEvidence() }),
+            DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
+                          run: { MDMDetector.isManagedConfigurationPresent() },
+                          evidence: { MDMDetector.collectEvidence() }),
+            DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
+                          run: { ClipboardMonitor.wasClipboardModifiedExternally() },
+                          evidence: { ClipboardMonitor.collectEvidence() }),
+            DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
+                          run: { ExternalDisplayDetector.isExternalDisplayConnected() },
+                          evidence: { ExternalDisplayDetector.collectEvidence() }),
+            DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
+                          run: { KeyboardExtensionMonitor.isThirdPartyKeyboardActive() },
+                          evidence: { KeyboardExtensionMonitor.collectEvidence() })
+        ]
+    }
+    
     private func gatherThreats() -> SecurityResult {
         let (cfg, provider) = stateQueue.sync { (configuration, _screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
@@ -520,131 +600,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var evidence: [SecurityThreat: [String]] = [:]
         var diagnostics: [String: DetectorDiagnostic] = [:]
         
-        if cfg.jailbreakCheckEnabled {
-            if runDetector(name: "jailbreak", timeout: timeout, diagnostics: &diagnostics, { JailbreakDetector.isJailbroken() }) == true {
-                threats.append(.jailbreak)
-                evidence[.jailbreak] = JailbreakDetector.getDetectionDetails()
-            }
-        }
-        if cfg.debuggerCheckEnabled {
-            if runDetector(name: "debugger", timeout: timeout, diagnostics: &diagnostics, { DebuggerDetector.isDebuggerAttached() }) == true {
-                threats.append(.debugger)
-                let results = DebuggerDetector.getDetectionResults()
-                evidence[.debugger] = results.filter { $0.value }.map { $0.key }
-            }
-        }
-#if !DEBUG
-        if cfg.emulatorCheckEnabled {
-            if let result = runDetector(name: "emulator", timeout: timeout, diagnostics: &diagnostics, { EmulatorDetector.detectEmulator() }),
-               result.isEmulator {
-                threats.append(.emulator)
-                evidence[.emulator] = result.detectionMethods
-            }
-        }
-#endif
-        if cfg.reverseEngineeringCheckEnabled {
-            if runDetector(name: "reverseEngineering", timeout: timeout, diagnostics: &diagnostics, { ReverseEngineeringDetector.isReverseEngineered() }) == true {
-                threats.append(.reverseEngineering)
-                evidence[.reverseEngineering] = ["reverseEngineeringToolDetected"]
-            }
-        }
-        if cfg.appIntegrityCheckEnabled {
-            if runDetector(name: "appIntegrity", timeout: timeout, diagnostics: &diagnostics, { AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) }) == true {
-                threats.append(.appIntegrity)
-                evidence[.appIntegrity] = ["integrityCheckFailed"]
-            }
-        }
-        if cfg.screenRecordingCheckEnabled, let provider {
-            if runDetector(name: "screenRecording", timeout: timeout, diagnostics: &diagnostics, { provider.isScreenBeingRecorded() }) == true {
-                threats.append(.screenRecording)
-                evidence[.screenRecording] = ["screenBeingRecorded"]
-            }
-        }
-        if cfg.hookDetectionEnabled {
-            if runDetector(name: "hooked", timeout: timeout, diagnostics: &diagnostics, { HookDetector.isFunctionHooked() }) == true {
-                threats.append(.hooked)
-                evidence[.hooked] = HookDetector.collectEvidence()
-            }
-        }
-        if cfg.pinningBypassDetectionEnabled {
-            if runDetector(name: "pinningBypassed", timeout: timeout, diagnostics: &diagnostics, { CertificatePinningDetector.isPinningBypassed() }) == true {
-                threats.append(.pinningBypassed)
-                evidence[.pinningBypassed] = ["pinningBypassDetected"]
-            }
-        }
-        if cfg.vpnProxyDetectionEnabled {
-            if runDetector(name: "vpnDetected", timeout: timeout, diagnostics: &diagnostics, { VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs) }) == true {
-                threats.append(.vpnDetected)
-                evidence[.vpnDetected] = ["vpnConnectionActive"]
-            }
-            if runDetector(name: "proxyDetected", timeout: timeout, diagnostics: &diagnostics, { VPNProxyDetector.isProxyActive() }) == true {
-                threats.append(.proxyDetected)
-                evidence[.proxyDetected] = ["proxyConfigured"]
-            }
-        }
-        if cfg.swizzlingDetectionEnabled {
-            if runDetector(name: "methodSwizzling", timeout: timeout, diagnostics: &diagnostics, { SwizzlingDetector.isSwizzled() }) == true {
-                threats.append(.methodSwizzling)
-                evidence[.methodSwizzling] = ["methodSwizzlingDetected"]
-            }
-        }
-        if cfg.fridaDetectionEnabled {
-            if runDetector(name: "fridaDetected", timeout: timeout, diagnostics: &diagnostics, { FridaDetector.isFridaDetected(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) }) == true {
-                threats.append(.fridaDetected)
-                evidence[.fridaDetected] = FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)
-            }
-        }
-        if cfg.attestationCheckEnabled {
-            if runDetector(name: "attestationFailed", timeout: timeout, diagnostics: &diagnostics, { AttestationDetector.isAttestationFailed() }) == true {
-                threats.append(.attestationFailed)
-                evidence[.attestationFailed] = ["attestationFailed"]
-            }
-        }
-        // DSK integrity always runs — not gated by config
-        if runDetector(name: "dskTampered", timeout: timeout, diagnostics: &diagnostics, { DSKIntegrityChecker.isDSKCompromised() }) == true {
-            threats.append(.dskTampered)
-            evidence[.dskTampered] = ["dskIntegrityCheckFailed"]
-        }
-        if cfg.antiRepackagingEnabled {
-            if runDetector(name: "repackaged", timeout: timeout, diagnostics: &diagnostics, { RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash) }) == true {
-                threats.append(.repackaged)
-                evidence[.repackaged] = ["signingCertificateMismatch"]
-            }
-        }
-        if cfg.screenshotDetectionEnabled {
-            if runDetector(name: "screenshotTaken", timeout: timeout, diagnostics: &diagnostics, { ScreenshotDetector.wasScreenshotTaken() }) == true {
-                threats.append(.screenshotTaken)
-                evidence[.screenshotTaken] = ["screenshotDetectedInWindow"]
-            }
-        }
-        if cfg.dylibInjectionDetectionEnabled {
-            if runDetector(name: "dylibInjection", timeout: timeout, diagnostics: &diagnostics, { DylibInjectionDetector.isDylibInjected() }) == true {
-                threats.append(.dylibInjection)
-                evidence[.dylibInjection] = DylibInjectionDetector.collectEvidence()
-            }
-        }
-        if cfg.mdmDetectionEnabled {
-            if runDetector(name: "mdmDetected", timeout: timeout, diagnostics: &diagnostics, { MDMDetector.isManagedConfigurationPresent() }) == true {
-                threats.append(.mdmDetected)
-                evidence[.mdmDetected] = MDMDetector.collectEvidence()
-            }
-        }
-        if cfg.clipboardMonitoringEnabled {
-            if runDetector(name: "clipboardExfiltration", timeout: timeout, diagnostics: &diagnostics, { ClipboardMonitor.wasClipboardModifiedExternally() }) == true {
-                threats.append(.clipboardExfiltration)
-                evidence[.clipboardExfiltration] = ClipboardMonitor.collectEvidence()
-            }
-        }
-        if cfg.externalDisplayDetectionEnabled {
-            if runDetector(name: "externalDisplayConnected", timeout: timeout, diagnostics: &diagnostics, { ExternalDisplayDetector.isExternalDisplayConnected() }) == true {
-                threats.append(.externalDisplayConnected)
-                evidence[.externalDisplayConnected] = ExternalDisplayDetector.collectEvidence()
-            }
-        }
-        if cfg.keyboardExtensionDetectionEnabled {
-            if runDetector(name: "thirdPartyKeyboardActive", timeout: timeout, diagnostics: &diagnostics, { KeyboardExtensionMonitor.isThirdPartyKeyboardActive() }) == true {
-                threats.append(.thirdPartyKeyboardActive)
-                evidence[.thirdPartyKeyboardActive] = KeyboardExtensionMonitor.collectEvidence()
+        for entry in detectorEntries(cfg, provider) where entry.enabled {
+            if runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) == true {
+                threats.append(entry.threat)
+                evidence[entry.threat] = entry.evidence()
             }
         }
         
