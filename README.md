@@ -504,7 +504,7 @@ print(manifest.version)
 print(SignatureUpdateManager.shared.entries(for: .jailbreakPaths))
 ```
 
-The manifest is a signed envelope (`payload` + `signature`); `update(from:)` verifies the signature against the configured public key before applying or caching it. An invalid signature throws `SignatureUpdateError.invalidSignature`, and calling `update(from:)` before `configure(publicKey:)` throws `.notConfigured`. The most recently verified manifest is cached on disk and reloaded automatically the next time `configure(publicKey:)` is called.
+The manifest is a signed envelope (`payload` + `signature`); `update(from:)` verifies the signature against the configured public key before applying or caching it. An invalid signature throws `SignatureUpdateError.invalidSignature`, a non-2xx response throws `.badResponse`, a manifest older than the current one throws `.staleManifest`, and calling `update(from:)` before `configure(publicKey:)` throws `.notConfigured`. The most recently verified manifest is cached on disk and reloaded automatically the next time `configure(publicKey:)` is called.
 
 </details>
 
@@ -672,7 +672,7 @@ final class SecurityAuditLogger: SecurityEventSink {
 }
 
 let sink = SecurityAuditLogger()
-DSK.shared.addEventSink(sink)
+DSK.shared.addEventSink(sink) // sinks are held weakly: keep `sink` alive (e.g. as a property) while you want events
 
 // Later:
 DSK.shared.removeEventSink(sink)

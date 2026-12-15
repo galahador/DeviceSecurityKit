@@ -34,7 +34,8 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private var _onThreatEvent: ((ThreatEvent) -> Void)?
     private var _screenRecordingProvider: ScreenRecordingProvider? = DefaultScreenRecordingProvider()
     private var _countermeasures: [Countermeasure] = []
-    private var _eventSinks: [ObjectIdentifier: any SecurityEventSink] = [:]
+    private struct WeakSink { weak var sink: (any SecurityEventSink)? }
+    private var _eventSinks: [ObjectIdentifier: WeakSink] = [:]
     private var _threatEventContinuations: [UUID: AsyncStream<ThreatEvent>.Continuation] = [:]
     private var _statusContinuations: [UUID: AsyncStream<SecurityStatus>.Continuation] = [:]
     
@@ -221,9 +222,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     // MARK: - Event Sinks
     
+    /// Sinks are held weakly; the caller must keep a strong reference for as long as events are wanted.
     @discardableResult
     public func addEventSink(_ sink: any SecurityEventSink) -> Self {
-        stateQueue.sync(flags: .barrier) { _eventSinks[ObjectIdentifier(sink)] = sink }
+        stateQueue.sync(flags: .barrier) {
+            _eventSinks = _eventSinks.filter { $0.value.sink != nil }
+            _eventSinks[ObjectIdentifier(sink)] = WeakSink(sink: sink)
+        }
         return self
     }
     
@@ -252,11 +257,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     // MARK: - Check Methods
     
+    /// Blocks the calling thread. On the main thread detector timeouts do not apply; prefer `performCheckAsync()`.
     @discardableResult
     public func performCheck() -> SecurityResult {
         executeCheckCycle()
     }
     
+    /// Blocks the calling thread like `performCheck()`; prefer `isSecureAsync()`.
     public var isSecure: Bool {
         return performCheck().isSecure
     }
@@ -389,29 +396,15 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     public func stopMonitoring() {
-        let (threatContinuationsToFinish, statusContinuationsToFinish): (
-            [AsyncStream<ThreatEvent>.Continuation],
-            [AsyncStream<SecurityStatus>.Continuation]
-        ) = stateQueue.sync(flags: .barrier) {
+        stateQueue.sync(flags: .barrier) {
             isMonitoring = false
             _currentInterval = _baseInterval
             _consecutiveCleanCycles = 0
-            let threatContinuations = Array(_threatEventContinuations.values)
-            let statusContinuations = Array(_statusContinuations.values)
-            _threatEventContinuations.removeAll()
-            _statusContinuations.removeAll()
-            return (threatContinuations, statusContinuations)
         }
         timerLock.lock()
         monitoringTimer?.cancel()
         monitoringTimer = nil
         timerLock.unlock()
-        for continuation in threatContinuationsToFinish {
-            continuation.finish()
-        }
-        for continuation in statusContinuationsToFinish {
-            continuation.finish()
-        }
 #if !DEBUG
         DebuggerDetector.stopContinuousDenyAttach()
 #endif
@@ -749,7 +742,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
     
     private func fireEventSinks(result: SecurityResult, statusChange: SecurityStatus?, events: [ThreatEvent]) {
-        let sinks = stateQueue.sync { Array(_eventSinks.values) }
+        let sinks = stateQueue.sync { _eventSinks.values.compactMap { $0.sink } }
         guard !sinks.isEmpty else { return }
         DispatchQueue.main.async {
             if let status = statusChange {

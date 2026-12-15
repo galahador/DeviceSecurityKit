@@ -35,6 +35,8 @@ public struct SignatureManifest: Codable, Equatable, Sendable {
 public enum SignatureUpdateError: Error, Sendable, Equatable {
     case notConfigured
     case invalidSignature
+    case badResponse
+    case staleManifest
 }
 
 public final class SignatureUpdateManager: @unchecked Sendable {
@@ -87,12 +89,18 @@ public final class SignatureUpdateManager: @unchecked Sendable {
             throw SignatureUpdateError.notConfigured
         }
         
-        let (data, _) = try await urlSession.data(from: url)
-        let manifest = try verifyAndDecode(data, publicKey: publicKey)
-        
-        stateQueue.sync(flags: .barrier) {
-            _manifest = manifest
+        let (data, response) = try await urlSession.data(from: url)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw SignatureUpdateError.badResponse
         }
+        let manifest = try verifyAndDecode(data, publicKey: publicKey)
+
+        let accepted = stateQueue.sync(flags: .barrier) { () -> Bool in
+            if let current = _manifest, manifest.version < current.version { return false }
+            _manifest = manifest
+            return true
+        }
+        guard accepted else { throw SignatureUpdateError.staleManifest }
         cache(rawEnvelope: data)
         
         return manifest

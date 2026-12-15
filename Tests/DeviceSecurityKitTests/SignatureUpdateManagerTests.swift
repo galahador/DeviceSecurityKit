@@ -16,12 +16,13 @@ private struct TestEnvelope: Codable {
 
 private final class StubURLProtocol: URLProtocol {
     static var responseData: Data = Data()
+    static var statusCode = 200
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: request.url!, statusCode: StubURLProtocol.statusCode, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: StubURLProtocol.responseData)
         client?.urlProtocolDidFinishLoading(self)
@@ -120,6 +121,41 @@ final class SignatureUpdateManagerTests: XCTestCase {
             XCTFail("Expected invalidSignature error")
         } catch let error as SignatureUpdateError {
             XCTAssertEqual(error, .invalidSignature)
+        }
+    }
+
+    func testUpdate_nonSuccessStatus_throwsBadResponse() async throws {
+        let privateKey = Curve25519.Signing.PrivateKey()
+        SignatureUpdateManager.shared.configure(publicKey: privateKey.publicKey)
+        StubURLProtocol.responseData = try envelope(for: SignatureManifest(version: 7, entries: [:]), signingKey: privateKey)
+        StubURLProtocol.statusCode = 500
+        defer { StubURLProtocol.statusCode = 200 }
+
+        do {
+            _ = try await SignatureUpdateManager.shared.update(
+                from: URL(string: "https://example.com/manifest.json")!,
+                urlSession: stubSession()
+            )
+            XCTFail("Expected badResponse error")
+        } catch let error as SignatureUpdateError {
+            XCTAssertEqual(error, .badResponse)
+        }
+    }
+
+    func testUpdate_olderVersion_throwsStaleManifest() async throws {
+        let privateKey = Curve25519.Signing.PrivateKey()
+        SignatureUpdateManager.shared.configure(publicKey: privateKey.publicKey)
+        let url = URL(string: "https://example.com/manifest.json")!
+
+        StubURLProtocol.responseData = try envelope(for: SignatureManifest(version: 7, entries: [:]), signingKey: privateKey)
+        _ = try await SignatureUpdateManager.shared.update(from: url, urlSession: stubSession())
+
+        StubURLProtocol.responseData = try envelope(for: SignatureManifest(version: 3, entries: [:]), signingKey: privateKey)
+        do {
+            _ = try await SignatureUpdateManager.shared.update(from: url, urlSession: stubSession())
+            XCTFail("Expected staleManifest error")
+        } catch let error as SignatureUpdateError {
+            XCTAssertEqual(error, .staleManifest)
         }
     }
 }
