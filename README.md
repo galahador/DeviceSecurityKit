@@ -672,7 +672,7 @@ final class SecurityAuditLogger: SecurityEventSink {
 }
 
 let sink = SecurityAuditLogger()
-DSK.shared.addEventSink(sink) // sinks are held weakly: keep `sink` alive (e.g. as a property) while you want events
+DSK.shared.addEventSink(sink)
 
 // Later:
 DSK.shared.removeEventSink(sink)

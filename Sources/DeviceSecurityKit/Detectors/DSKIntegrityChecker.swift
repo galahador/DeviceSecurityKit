@@ -119,30 +119,16 @@ internal struct DSKIntegrityChecker {
     private static let fnvOffsetBasis: UInt64 = 0xcbf29ce484222325
     private static let fnvPrime: UInt64 = 0x00000100000001B3
 
+    private static let dskImageHeader: UnsafePointer<mach_header_64>? = {
+        let selfPtr = FunctionAddress.of(captureBaseline as () -> Void)
+        var info = Dl_info()
+        guard dladdr(selfPtr, &info) != 0, let base = info.dli_fbase else { return nil }
+        return UnsafePointer(base.assumingMemoryBound(to: mach_header_64.self))
+    }()
+
     private static func computeSectionChecksum(segment: String, section: String) -> UInt64? {
 #if !targetEnvironment(simulator)
-        // Find the Mach-O header for DSK's image
-        let selfPtr = FunctionAddress.of(computeSectionChecksum as (String, String) -> UInt64?)
-        var selfInfo = Dl_info()
-        guard dladdr(selfPtr, &selfInfo) != 0, let selfImage = selfInfo.dli_fname else {
-            return nil
-        }
-        let dskImagePath = String(cString: selfImage)
-
-        // Find our image index in the dyld image list
-        let imageCount = _dyld_image_count()
-        var header: UnsafePointer<mach_header>?
-        for i in 0..<imageCount {
-            guard let name = _dyld_get_image_name(i) else { continue }
-            if String(cString: name) == dskImagePath {
-                header = _dyld_get_image_header(i)
-                break
-            }
-        }
-
-        guard let hdr = header else { return nil }
-
-        let hdr64 = UnsafeRawPointer(hdr).assumingMemoryBound(to: mach_header_64.self)
+        guard let hdr64 = dskImageHeader else { return nil }
         var size: UInt = 0
         guard let sectionData = getsectiondata(hdr64, segment, section, &size) else { return nil }
         guard size > 0 else { return nil }

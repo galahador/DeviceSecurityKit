@@ -39,13 +39,35 @@ public final class AppIntegrityDetector {
 
     // MARK: - Check 2: Validate file hashes against CodeResources
 
+    private static let hashCacheLock = NSLock()
+    private static var hashCache: (stamp: [Int], mismatches: [String])?
+
+    private static func cachedHashMismatches(_ analyzer: AppBundleAnalyzer) -> [String] {
+        var stamp: [Int] = []
+        for relativePath in analyzer.defaultCriticalFiles() + ["_CodeSignature/CodeResources"] {
+            var info = stat()
+            guard stat(analyzer.bundlePath + "/" + relativePath, &info) == 0 else {
+                stamp.append(-1)
+                continue
+            }
+            stamp += [Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+        }
+
+        hashCacheLock.lock()
+        defer { hashCacheLock.unlock() }
+        if let cache = hashCache, cache.stamp == stamp { return cache.mismatches }
+        let mismatches = analyzer.codeResourcesHashMismatches()
+        hashCache = (stamp, mismatches)
+        return mismatches
+    }
+
     private static func checkCodeResourcesHashes() -> Bool {
 #if targetEnvironment(simulator)
         return false
 #else
         guard let analyzer else { return false }
 
-        let mismatches = analyzer.codeResourcesHashMismatches()
+        let mismatches = cachedHashMismatches(analyzer)
         if !mismatches.isEmpty {
             logger.warning("Hash mismatch for \(SecurityLogger.redact(mismatches.joined(separator: ","))) — file(s) have been modified")
             return true

@@ -119,10 +119,35 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             return configuration.threatHistoryPersistenceEnabled
         }
         if persistenceEnabled {
+            persistLock.lock()
+            pendingPersist?.cancel()
+            pendingPersist = nil
+            persistLock.unlock()
             Self.persistenceQueue.async {
                 ThreatHistoryStore.shared.clear()
             }
         }
+    }
+
+    private let persistLock = NSLock()
+    private var pendingPersist: DispatchWorkItem?
+    private var lastPersistDate = Date.distantPast
+    private static let persistMinInterval: TimeInterval = 2
+
+    private func schedulePersist() {
+        persistLock.lock()
+        defer { persistLock.unlock() }
+        pendingPersist?.cancel()
+        let item = DispatchWorkItem { [self] in
+            persistLock.lock()
+            pendingPersist = nil
+            lastPersistDate = Date()
+            persistLock.unlock()
+            ThreatHistoryStore.shared.save(stateQueue.sync { _threatHistory })
+        }
+        pendingPersist = item
+        let delay = max(0, Self.persistMinInterval - Date().timeIntervalSince(lastPersistDate))
+        Self.persistenceQueue.asyncAfter(deadline: .now() + delay, execute: item)
     }
     
     public var lastDetectorDiagnostics: [String: DetectorDiagnostic] {
@@ -222,7 +247,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     // MARK: - Event Sinks
     
-    /// Sinks are held weakly; the caller must keep a strong reference for as long as events are wanted.
     @discardableResult
     public func addEventSink(_ sink: any SecurityEventSink) -> Self {
         stateQueue.sync(flags: .barrier) {
@@ -257,13 +281,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     
     // MARK: - Check Methods
     
-    /// Blocks the calling thread. On the main thread detector timeouts do not apply; prefer `performCheckAsync()`.
     @discardableResult
     public func performCheck() -> SecurityResult {
         executeCheckCycle()
     }
     
-    /// Blocks the calling thread like `performCheck()`; prefer `isSecureAsync()`.
     public var isSecure: Bool {
         return performCheck().isSecure
     }
@@ -368,7 +390,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         
 #if !DEBUG
         if stateQueue.sync(execute: { configuration.debuggerCheckEnabled }) {
-            DebuggerDetector.startContinuousDenyAttach()
+            DebuggerDetector.applyDenyAttach()
         }
 #endif
         
@@ -405,9 +427,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         monitoringTimer?.cancel()
         monitoringTimer = nil
         timerLock.unlock()
-#if !DEBUG
-        DebuggerDetector.stopContinuousDenyAttach()
-#endif
         ScreenshotDetector.stopObserving()
         ClipboardMonitor.stopObserving()
         ExternalDisplayDetector.stopObserving()
@@ -694,7 +713,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         let callbackEvents = pending.callbackThreats.compactMap { historyEventsByThreat[$0] }
         
         if !historyEvents.isEmpty {
-            let (snapshot, persistenceEnabled) = stateQueue.sync(flags: .barrier) { () -> ([ThreatEvent], Bool) in
+            let persistenceEnabled = stateQueue.sync(flags: .barrier) { () -> Bool in
                 _threatHistory.append(contentsOf: historyEvents)
                 if _threatHistory.count > _threatHistoryMaxSize {
                     _threatHistory.removeFirst(_threatHistory.count - _threatHistoryMaxSize)
@@ -704,12 +723,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
                         continuation.yield(event)
                     }
                 }
-                return (_threatHistory, configuration.threatHistoryPersistenceEnabled)
+                return configuration.threatHistoryPersistenceEnabled
             }
             if persistenceEnabled {
-                Self.persistenceQueue.async {
-                    ThreatHistoryStore.shared.save(snapshot)
-                }
+                schedulePersist()
             }
         }
         
