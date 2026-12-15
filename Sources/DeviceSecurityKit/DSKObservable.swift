@@ -30,16 +30,16 @@ public final class DSKObservable: ObservableObject {
         self.activeThreats = dsk.currentThreats
         
         statusTask = Task { [weak self] in
-            guard let self else { return }
             for await status in dsk.statusUpdates {
+                guard let self else { return }
                 self.status = status
                 self.activeThreats = dsk.currentThreats
             }
         }
         
         threatEventTask = Task { [weak self] in
-            guard let self else { return }
             for await _ in dsk.threatEvents {
+                guard let self else { return }
                 self.threatHistory = dsk.threatHistory
                 self.activeThreats = dsk.currentThreats
             }

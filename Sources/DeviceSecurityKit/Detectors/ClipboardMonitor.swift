@@ -10,41 +10,40 @@ import UIKit
 
 public final class ClipboardMonitor {
 
-    private static let logger = SecurityLogger.security(subsystem: "ClipboardMonitor")
-    private static let stateQueue = DispatchQueue(label: "com.devicesecuritykit.clipboard.state", attributes: .concurrent)
+    private struct State {
+        var isObserving = false
+        var lastKnownChangeCount: Int?
+        var sensitiveCopyChangeCount: Int?
+        var externalChangeDetected = false
+        var lastExternalChangeDate: Date?
+        var detectionWindowSeconds: TimeInterval = 10
+    }
 
-    private static var _isObserving = false
-    private static var _lastKnownChangeCount: Int?
-    private static var _sensitiveCopyChangeCount: Int?
-    private static var _externalChangeDetected = false
-    private static var _lastExternalChangeDate: Date?
-    private static var _detectionWindowSeconds: TimeInterval = 10
+    private static let logger = SecurityLogger.security(subsystem: "ClipboardMonitor")
+    private static let state = LockedState(State())
 
     // MARK: - Public
 
     /// Call immediately after copying sensitive data
     public static func markSensitiveCopy() {
         let count = UIPasteboard.general.changeCount
-        stateQueue.sync(flags: .barrier) {
-            _sensitiveCopyChangeCount = count
-            _lastKnownChangeCount = count
-            _externalChangeDetected = false
-            _lastExternalChangeDate = nil
+        state.withLock { s in
+            s.sensitiveCopyChangeCount = count
+            s.lastKnownChangeCount = count
+            s.externalChangeDetected = false
+            s.lastExternalChangeDate = nil
         }
     }
 
     public static var detectionWindowSeconds: TimeInterval {
-        get { stateQueue.sync { _detectionWindowSeconds } }
-        set { stateQueue.sync(flags: .barrier) { _detectionWindowSeconds = newValue } }
+        get { state.withLock { $0.detectionWindowSeconds } }
+        set { state.withLock { $0.detectionWindowSeconds = newValue } }
     }
 
     static func wasClipboardModifiedExternally() -> Bool {
-        return stateQueue.sync {
-            guard _externalChangeDetected, let lastDate = _lastExternalChangeDate else { return false }
-            if Date().timeIntervalSince(lastDate) > _detectionWindowSeconds {
-                return false
-            }
-            return true
+        return state.withLock { s in
+            guard s.externalChangeDetected, let lastDate = s.lastExternalChangeDate else { return false }
+            return Date().timeIntervalSince(lastDate) <= s.detectionWindowSeconds
         }
     }
 
@@ -53,10 +52,11 @@ public final class ClipboardMonitor {
     }
 
     static func startObserving() {
-        let alreadyObserving = stateQueue.sync(flags: .barrier) { () -> Bool in
-            if _isObserving { return true }
-            _isObserving = true
-            _lastKnownChangeCount = UIPasteboard.general.changeCount
+        let changeCount = UIPasteboard.general.changeCount
+        let alreadyObserving = state.withLock { s -> Bool in
+            if s.isObserving { return true }
+            s.isObserving = true
+            s.lastKnownChangeCount = changeCount
             return false
         }
         guard !alreadyObserving else { return }
@@ -70,12 +70,12 @@ public final class ClipboardMonitor {
     }
 
     static func stopObserving() {
-        stateQueue.sync(flags: .barrier) {
-            _isObserving = false
-            _lastKnownChangeCount = nil
-            _sensitiveCopyChangeCount = nil
-            _externalChangeDetected = false
-            _lastExternalChangeDate = nil
+        state.withLock { s in
+            s.isObserving = false
+            s.lastKnownChangeCount = nil
+            s.sensitiveCopyChangeCount = nil
+            s.externalChangeDetected = false
+            s.lastExternalChangeDate = nil
         }
 
         NotificationCenter.default.removeObserver(
@@ -88,13 +88,13 @@ public final class ClipboardMonitor {
     // MARK: - Private
     @objc private static func handlePasteboardChange() {
         let currentCount = UIPasteboard.general.changeCount
-        stateQueue.sync(flags: .barrier) {
-            defer { _lastKnownChangeCount = currentCount }
-            guard let last = _lastKnownChangeCount, currentCount != last else { return }
-            guard let sensitiveCount = _sensitiveCopyChangeCount, currentCount != sensitiveCount else { return }
+        state.withLock { s in
+            defer { s.lastKnownChangeCount = currentCount }
+            guard let last = s.lastKnownChangeCount, currentCount != last else { return }
+            guard let sensitiveCount = s.sensitiveCopyChangeCount, currentCount != sensitiveCount else { return }
             logger.warning("Clipboard contents changed unexpectedly after a sensitive copy")
-            _externalChangeDetected = true
-            _lastExternalChangeDate = Date()
+            s.externalChangeDetected = true
+            s.lastExternalChangeDate = Date()
         }
     }
 }

@@ -65,7 +65,7 @@ public struct AppBundleAnalyzer {
             }
 
             let fullPath = bundlePath + "/" + relativePath
-            guard let fileData = FileManager.default.contents(atPath: fullPath) else {
+            guard let fileData = try? Data(contentsOf: URL(fileURLWithPath: fullPath), options: .mappedIfSafe) else {
                 continue
             }
 
@@ -92,7 +92,7 @@ public struct AppBundleAnalyzer {
     }
 
     public func hasMachOCodeSignature() -> Bool {
-        guard let data = FileManager.default.contents(atPath: executablePath) else { return false }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: executablePath), options: .mappedIfSafe) else { return false }
         return MachOCodeSignature.hasCodeSignatureLoadCommand(data)
     }
 

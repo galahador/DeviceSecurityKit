@@ -271,6 +271,7 @@ final class SecurityMonitorTests: XCTestCase {
 
     func testPerformCheck_threatClearing_removesStatusButKeepsHistory() {
         let monitor = SecurityMonitor(configuration: .disabled.withScreenRecordingCheck(true))
+        monitor.checkCoalescingWindow = 0
         let provider = StubScreenRecordingProvider(isRecording: true)
         monitor.screenRecordingProvider = provider
 
@@ -286,6 +287,7 @@ final class SecurityMonitorTests: XCTestCase {
 
     func testThreatHistory_ringBuffer_trimsToMaxSize() {
         let monitor = SecurityMonitor(configuration: .disabled.withScreenRecordingCheck(true))
+        monitor.checkCoalescingWindow = 0
         monitor.threatHistoryMaxSize = 2
         monitor.threatCallbackThrottleInterval = 0
         let provider = StubScreenRecordingProvider(isRecording: false)
@@ -304,6 +306,7 @@ final class SecurityMonitorTests: XCTestCase {
 
     func testThreatHistoryMaxSize_reducingSize_trimsOldestFirst() {
         let monitor = SecurityMonitor(configuration: .disabled.withScreenRecordingCheck(true))
+        monitor.checkCoalescingWindow = 0
         monitor.threatCallbackThrottleInterval = 0
         let provider = StubScreenRecordingProvider(isRecording: false)
         monitor.screenRecordingProvider = provider
@@ -337,9 +340,10 @@ final class SecurityMonitorTests: XCTestCase {
         monitor.startMonitoring()
         defer { monitor.stopMonitoring() }
 
-        let exp = expectation(description: "main queue flush")
-        DispatchQueue.main.async { exp.fulfill() }
-        wait(for: [exp], timeout: 1.0)
+        waitUntil {
+            !statusEvents.isEmpty && !threatEvents.isEmpty
+                && monitor.currentMonitoringInterval == monitor.minMonitoringInterval
+        }
 
         XCTAssertEqual(statusEvents, [.screenRecording])
         XCTAssertEqual(threatEvents.map(\.threat), [.screenRecording])
@@ -356,7 +360,16 @@ final class SecurityMonitorTests: XCTestCase {
         monitor.startMonitoring()
         defer { monitor.stopMonitoring() }
 
+        waitUntil { monitor.currentMonitoringInterval > monitor.monitoringInterval }
+
         XCTAssertGreaterThan(monitor.currentMonitoringInterval, monitor.monitoringInterval, "First clean cycle should back the interval off above the base interval")
         XCTAssertTrue(monitor.threatHistory.isEmpty)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
     }
 }

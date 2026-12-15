@@ -117,6 +117,7 @@ final class SecurityEventSinkTests: XCTestCase {
 
     func testCheckCompleted_firesOnEveryCheck() {
         let monitor = SecurityMonitor(configuration: .disabled)
+        monitor.checkCoalescingWindow = 0
         let sink = SpySink()
         monitor.addEventSink(sink)
 

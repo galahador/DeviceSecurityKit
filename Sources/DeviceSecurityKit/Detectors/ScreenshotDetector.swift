@@ -11,33 +11,33 @@ import UIKit
 internal final class ScreenshotDetector {
 
     // MARK: - Private Properties
+    private struct State {
+        var isObserving = false
+        var detected = false
+        var lastDate: Date?
+        var windowSeconds: TimeInterval = 10
+    }
+
     private static let logger = SecurityLogger.security(subsystem: "ScreenshotDetector")
-    private static let stateQueue = DispatchQueue(label: "com.devicesecuritykit.screenshot.state", attributes: .concurrent)
-    private static var _isObserving = false
-    private static var _screenshotDetected = false
-    private static var _lastScreenshotDate: Date?
-    private static var _screenshotWindowSeconds: TimeInterval = 10
+    private static let state = LockedState(State())
 
     // MARK: - Public
     static func wasScreenshotTaken() -> Bool {
-        return stateQueue.sync {
-            guard _screenshotDetected, let lastDate = _lastScreenshotDate else { return false }
-            if Date().timeIntervalSince(lastDate) > _screenshotWindowSeconds {
-                return false
-            }
-            return true
+        return state.withLock { s in
+            guard s.detected, let lastDate = s.lastDate else { return false }
+            return Date().timeIntervalSince(lastDate) <= s.windowSeconds
         }
     }
 
     static var detectionWindowSeconds: TimeInterval {
-        get { stateQueue.sync { _screenshotWindowSeconds } }
-        set { stateQueue.sync(flags: .barrier) { _screenshotWindowSeconds = newValue } }
+        get { state.withLock { $0.windowSeconds } }
+        set { state.withLock { $0.windowSeconds = newValue } }
     }
 
     static func startObserving() {
-        let alreadyObserving = stateQueue.sync(flags: .barrier) { () -> Bool in
-            if _isObserving { return true }
-            _isObserving = true
+        let alreadyObserving = state.withLock { s -> Bool in
+            if s.isObserving { return true }
+            s.isObserving = true
             return false
         }
         guard !alreadyObserving else { return }
@@ -51,10 +51,10 @@ internal final class ScreenshotDetector {
     }
 
     static func stopObserving() {
-        stateQueue.sync(flags: .barrier) {
-            _isObserving = false
-            _screenshotDetected = false
-            _lastScreenshotDate = nil
+        state.withLock { s in
+            s.isObserving = false
+            s.detected = false
+            s.lastDate = nil
         }
 
         NotificationCenter.default.removeObserver(
@@ -67,9 +67,9 @@ internal final class ScreenshotDetector {
     // MARK: - Private
     @objc private static func handleScreenshot() {
         logger.warning("Screenshot detected")
-        stateQueue.sync(flags: .barrier) {
-            _screenshotDetected = true
-            _lastScreenshotDate = Date()
+        state.withLock { s in
+            s.detected = true
+            s.lastDate = Date()
         }
     }
 }

@@ -14,7 +14,6 @@ public final class DebuggerDetector {
 
     private struct Constants {
         static let loggerSubsystem = "DebuggerDetector"
-        static let denyAttachQueueLabel = "DebuggerDetector.denyAttach"
 
         static let methodSysctl = "sysctl"
         static let methodPtrace = "ptrace"
@@ -30,15 +29,12 @@ public final class DebuggerDetector {
         static let textSegment = "__TEXT"
         static let textSection = "__text"
 
-        static let denyAttachStopped = "Continuous PT_DENY_ATTACH hardening stopped"
+        static let denyAttachApplied = "PT_DENY_ATTACH hardening applied"
         static let ptracedFlag = "P_TRACED flag detected via sysctl"
         static let arm64Breakpoint = "ARM64 breakpoint instruction detected"
         static let x86Breakpoint = "x86/x64 breakpoint instruction detected"
         static let textIntegrityFailed = "Text segment integrity check failed — possible breakpoint insertion"
 
-        static func denyAttachStarted(_ interval: some CustomStringConvertible) -> String {
-            "Continuous PT_DENY_ATTACH hardening started (interval: \(interval)s)"
-        }
         static func methodTriggered(_ method: String) -> String {
             "Debugger detection method '\(method)' triggered"
         }
@@ -86,37 +82,21 @@ public final class DebuggerDetector {
     // MARK: - Private Properties
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let debuggerDetectorList = DebuggerDetectorList()
-    private static let denyAttachQueue = DispatchQueue(label: Constants.denyAttachQueueLabel, qos: .background)
-    private static var denyAttachTimer: DispatchSourceTimer?
     private static let exceptionPortLock = NSLock()
     private static var exceptionPortBaseline: Set<String>?
     
-    // MARK: - Continuous PT_DENY_ATTACH Hardening
-    public static func startContinuousDenyAttach(interval: TimeInterval = 1.0) {
+    // MARK: - PT_DENY_ATTACH Hardening
 #if !DEBUG
-        denyAttachQueue.sync {
-            guard denyAttachTimer == nil else { return }
-
-            let timer = DispatchSource.makeTimerSource(queue: denyAttachQueue)
-            timer.schedule(deadline: .now(), repeating: interval)
-            timer.setEventHandler {
-                let PT_DENY_ATTACH: Int32 = 31
-                _ = ptrace(PT_DENY_ATTACH, 0, nil, 0)
-            }
-            timer.resume()
-            denyAttachTimer = timer
-        }
-        logger.debug(Constants.denyAttachStarted(interval))
+    private static let denyAttachApplied: Void = {
+        let PT_DENY_ATTACH: Int32 = 31
+        _ = ptrace(PT_DENY_ATTACH, 0, nil, 0)
+        logger.debug(Constants.denyAttachApplied)
+    }()
 #endif
-    }
 
-    public static func stopContinuousDenyAttach() {
+    public static func applyDenyAttach() {
 #if !DEBUG
-        denyAttachQueue.sync {
-            denyAttachTimer?.cancel()
-            denyAttachTimer = nil
-        }
-        logger.debug(Constants.denyAttachStopped)
+        _ = denyAttachApplied
 #endif
     }
     
