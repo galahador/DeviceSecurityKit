@@ -63,6 +63,14 @@ public final class JailbreakDetector {
 #endif
     }
     
+    private static var filesystemPaths: [String] {
+#if targetEnvironment(simulator)
+        return []
+#else
+        return jailbreakListOptions.suspiciousPaths
+#endif
+    }
+
     // MARK: - Public
     
     public static func isJailbroken() -> Bool {
@@ -93,7 +101,7 @@ public final class JailbreakDetector {
 
     private static func collectFileEvidence() -> [String] {
         var found: [String] = []
-        for path in jailbreakListOptions.suspiciousPaths {
+        for path in filesystemPaths {
             if FileManager.default.fileExists(atPath: path) || FileManager.default.isReadableFile(atPath: path) {
                 found.append(Constants.suspiciousPath(path))
             }
@@ -114,7 +122,7 @@ public final class JailbreakDetector {
 
     private static func collectSymlinkEvidence() -> [String] {
         var found: [String] = []
-        for path in jailbreakListOptions.suspiciousPaths {
+        for path in filesystemPaths {
             if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
                let fileType = attrs[.type] as? FileAttributeType,
                fileType == .typeSymbolicLink {
@@ -153,7 +161,7 @@ public final class JailbreakDetector {
 
     private static func collectPrebootEvidence() -> [String] {
         var found: [String] = []
-        for path in jailbreakListOptions.suspiciousPaths {
+        for path in filesystemPaths {
             guard path.contains(Constants.prebootMarker) || path.contains(Constants.jailbreakRootMarker) else { continue }
             if FileManager.default.fileExists(atPath: path) {
                 found.append(Constants.prebootPathEvidence(path))
@@ -173,7 +181,7 @@ public final class JailbreakDetector {
     // MARK: - Private Detection Methods
     
     private static func checkJailbreakFiles() -> Bool {
-        for path in jailbreakListOptions.suspiciousPaths {
+        for path in filesystemPaths {
             if FileManager.default.fileExists(atPath: path) {
                 return true
             }
@@ -216,7 +224,7 @@ public final class JailbreakDetector {
     }
     
     private static func checkSymbolicLinks() -> Bool {
-        for path in jailbreakListOptions.suspiciousPaths {
+        for path in filesystemPaths {
             do {
                 let attributes = try FileManager.default.attributesOfItem(atPath: path)
                 if let fileType = attributes[.type] as? FileAttributeType,

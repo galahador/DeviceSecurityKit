@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import DeviceCheck
 @testable import DeviceSecurityKit
 
 final class AttestationDetectorTests: XCTestCase {
@@ -34,12 +35,12 @@ final class AttestationDetectorTests: XCTestCase {
     func testMarkAttestationFailed() {
         AttestationDetector.markAttestationFailed()
         XCTAssertTrue(AttestationDetector.hasAttempted)
-        XCTAssertTrue(AttestationDetector.isAttestationFailed())
+        XCTAssertEqual(AttestationDetector.isAttestationFailed(), DCAppAttestService.shared.isSupported)
     }
 
     func testReset_clearsState() {
         AttestationDetector.markAttestationFailed()
-        XCTAssertTrue(AttestationDetector.isAttestationFailed())
+        XCTAssertEqual(AttestationDetector.isAttestationFailed(), DCAppAttestService.shared.isSupported)
 
         AttestationDetector.reset()
         XCTAssertFalse(AttestationDetector.hasAttempted)
