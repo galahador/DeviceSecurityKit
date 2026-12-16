@@ -149,6 +149,13 @@ func runChecks(bundlePath: String, options: CLIOptions) -> [CheckResult] {
         detail: hasSignature ? nil : "LC_CODE_SIGNATURE load command missing"
     ))
 
+    let executableIntact = analyzer.executableMatchesCodeDirectory()
+    results.append(CheckResult(
+        name: "Executable code directory",
+        passed: executableIntact,
+        detail: executableIntact ? nil : "Executable pages do not match the Mach-O code directory"
+    ))
+
     let leafHash = analyzer.leafCertificateSHA256Hex()
     if let expected = options.expectedCertificateHash {
         let passed = leafHash?.lowercased() == expected.lowercased()

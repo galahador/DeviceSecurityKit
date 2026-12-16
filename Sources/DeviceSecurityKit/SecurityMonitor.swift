@@ -197,7 +197,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
         
         if stateQueue.sync(execute: { isMonitoring }) {
-            runChecks()
+            timerQueue.async { [weak self] in self?.runChecks() }
         }
     }
     
@@ -298,18 +298,29 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             checkLock.unlock()
             return cached
         }
-        if let group = _inFlightCheckGroup {
+        var ownGroup: DispatchGroup?
+        if let inFlight = _inFlightCheckGroup {
+            if Thread.isMainThread {
+                if let cached = _lastCheckResult {
+                    checkLock.unlock()
+                    return cached
+                }
+                checkLock.unlock()
+            } else {
+                checkLock.unlock()
+                inFlight.wait()
+                checkLock.lock()
+                let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
+                checkLock.unlock()
+                return result
+            }
+        } else {
+            let group = DispatchGroup()
+            group.enter()
+            _inFlightCheckGroup = group
+            ownGroup = group
             checkLock.unlock()
-            group.wait()
-            checkLock.lock()
-            let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
-            checkLock.unlock()
-            return result
         }
-        let group = DispatchGroup()
-        group.enter()
-        _inFlightCheckGroup = group
-        checkLock.unlock()
         
         let result = gatherThreats()
         let pending = stateQueue.sync(flags: .barrier) { applyResult(result) }
@@ -319,10 +330,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         checkLock.lock()
         _lastCheckResult = result
         _lastCheckTime = Date()
-        _inFlightCheckGroup = nil
+        if ownGroup != nil { _inFlightCheckGroup = nil }
         checkLock.unlock()
         
-        group.leave()
+        ownGroup?.leave()
         return result
     }
     
