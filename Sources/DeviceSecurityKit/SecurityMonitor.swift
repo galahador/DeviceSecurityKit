@@ -8,288 +8,311 @@
 import Foundation
 
 public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
-    
-    // MARK: - Private Properties
-    private var monitoringTimer: DispatchSourceTimer?
-    private let timerLock = NSLock()
-    private let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
-    
-    private let stateQueue = DispatchQueue(
-        label: "com.devicesecuritykit.monitor.state",
-        qos: .userInitiated,
-        attributes: .concurrent
-    )
-    
-    private var configuration: DeviceSecurityConfiguration
-    private var hasPerformedInitialCheck = false
-    private var isMonitoring = false
-    private var _status: SecurityStatus = .secure
-    private var _previousThreats: Set<SecurityThreat> = []
-    private var _lastThreatCallbackTime: [SecurityThreat: Date] = [:]
-    private var _threatCallbackThrottleInterval: TimeInterval = 300
-    
-    // MARK: - Handlers (protected by stateQueue)
-    private var _onStatusChange: ((SecurityStatus) -> Void)?
-    private var _onThreatDetected: ((SecurityThreat) -> Void)?
-    private var _onThreatEvent: ((ThreatEvent) -> Void)?
-    private var _screenRecordingProvider: ScreenRecordingProvider? = DefaultScreenRecordingProvider()
-    private var _countermeasures: [Countermeasure] = []
+
+    // MARK: - State
+
     private struct WeakSink { weak var sink: (any SecurityEventSink)? }
-    private var _eventSinks: [ObjectIdentifier: WeakSink] = [:]
-    private var _threatEventContinuations: [UUID: AsyncStream<ThreatEvent>.Continuation] = [:]
-    private var _statusContinuations: [UUID: AsyncStream<SecurityStatus>.Continuation] = [:]
-    
-    // MARK: - Threat History (ring buffer, protected by stateQueue)
-    private var _threatHistory: [ThreatEvent] = []
-    private var _threatHistoryMaxSize: Int = 100
-    
-    // MARK: - Detector Diagnostics (protected by stateQueue)
-    private var _lastDetectorDiagnostics: [String: DetectorDiagnostic] = [:]
-    
+
+    private struct State {
+        var configuration: DeviceSecurityConfiguration
+        var isMonitoring = false
+        var timer: DispatchSourceTimer?
+        var status: SecurityStatus = .secure
+        var previousThreats: Set<SecurityThreat> = []
+        var lastCycleThreats: Set<SecurityThreat> = []
+        var lastThreatCallbackTime: [SecurityThreat: Date] = [:]
+        var threatCallbackThrottleInterval: TimeInterval = 300
+
+        var onStatusChange: ((SecurityStatus) -> Void)?
+        var onThreatDetected: ((SecurityThreat) -> Void)?
+        var onThreatEvent: ((ThreatEvent) -> Void)?
+        var screenRecordingProvider: ScreenRecordingProvider? = DefaultScreenRecordingProvider()
+        var countermeasures: [Countermeasure] = []
+        var eventSinks: [ObjectIdentifier: WeakSink] = [:]
+        var threatEventContinuations: [UUID: AsyncStream<ThreatEvent>.Continuation] = [:]
+        var statusContinuations: [UUID: AsyncStream<SecurityStatus>.Continuation] = [:]
+
+        var threatHistory: [ThreatEvent] = []
+        var threatHistoryMaxSize = 100
+        var pendingPersist: DispatchWorkItem?
+        var lastPersistDate = Date.distantPast
+
+        var lastDetectorDiagnostics: [String: DetectorDiagnostic] = [:]
+
+        var currentInterval: TimeInterval = 60.0
+        var minInterval: TimeInterval = 5.0
+        var maxInterval: TimeInterval = 300.0
+        var baseInterval: TimeInterval = 60.0
+        var consecutiveCleanCycles = 0
+
+        init(configuration: DeviceSecurityConfiguration) {
+            self.configuration = configuration
+        }
+
+        mutating func trimHistory() {
+            if threatHistory.count > threatHistoryMaxSize {
+                threatHistory.removeFirst(threatHistory.count - threatHistoryMaxSize)
+            }
+        }
+    }
+
+    private struct CycleOutcome {
+        var statusChange: SecurityStatus?
+        var historyEvents: [ThreatEvent] = []
+        var callbackEvents: [ThreatEvent] = []
+        var currentThreats: [SecurityThreat] = []
+        var statusHandler: ((SecurityStatus) -> Void)?
+        var threatHandler: ((SecurityThreat) -> Void)?
+        var threatEventHandler: ((ThreatEvent) -> Void)?
+        var countermeasures: [Countermeasure] = []
+        var sinks: [any SecurityEventSink] = []
+        var threatContinuations: [AsyncStream<ThreatEvent>.Continuation] = []
+        var statusContinuations: [AsyncStream<SecurityStatus>.Continuation] = []
+        var persist = false
+    }
+
+    private let state: LockedState<State>
+    private let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
+
     // MARK: - Public Properties
     public var status: SecurityStatus {
-        stateQueue.sync { _status }
+        state.withLock { $0.status }
     }
-    
+
     public var currentThreats: Set<SecurityThreat> {
-        stateQueue.sync { _previousThreats }
+        state.withLock { $0.previousThreats }
     }
-    
-    // MARK: - Adaptive Interval
-    private var _currentInterval: TimeInterval = 60.0
-    private var _minInterval: TimeInterval = 5.0
-    private var _maxInterval: TimeInterval = 300.0
-    private var _baseInterval: TimeInterval = 60.0
-    private var _consecutiveCleanCycles: Int = 0
-    
+
     public var monitoringInterval: TimeInterval {
-        get { stateQueue.sync { _baseInterval } }
+        get { state.withLock { $0.baseInterval } }
         set {
-            stateQueue.sync(flags: .barrier) {
-                _baseInterval = newValue
-                _currentInterval = newValue
-                _consecutiveCleanCycles = 0
+            state.withLock {
+                $0.baseInterval = newValue
+                $0.currentInterval = newValue
+                $0.consecutiveCleanCycles = 0
             }
         }
     }
-    
+
     public var minMonitoringInterval: TimeInterval {
-        get { stateQueue.sync { _minInterval } }
-        set { stateQueue.sync(flags: .barrier) { _minInterval = max(newValue, 1.0) } }
+        get { state.withLock { $0.minInterval } }
+        set { state.withLock { $0.minInterval = max(newValue, 1.0) } }
     }
-    
+
     public var maxMonitoringInterval: TimeInterval {
-        get { stateQueue.sync { _maxInterval } }
-        set { stateQueue.sync(flags: .barrier) { _maxInterval = newValue } }
+        get { state.withLock { $0.maxInterval } }
+        set { state.withLock { $0.maxInterval = newValue } }
     }
-    
+
     public var currentMonitoringInterval: TimeInterval {
-        stateQueue.sync { _currentInterval }
+        state.withLock { $0.currentInterval }
     }
-    
+
     public var threatCallbackThrottleInterval: TimeInterval {
-        get { stateQueue.sync { _threatCallbackThrottleInterval } }
-        set { stateQueue.sync(flags: .barrier) { _threatCallbackThrottleInterval = newValue } }
+        get { state.withLock { $0.threatCallbackThrottleInterval } }
+        set { state.withLock { $0.threatCallbackThrottleInterval = newValue } }
     }
-    
+
     public var screenRecordingProvider: ScreenRecordingProvider? {
-        get { stateQueue.sync { _screenRecordingProvider } }
-        set { stateQueue.sync(flags: .barrier) { _screenRecordingProvider = newValue } }
+        get { state.withLock { $0.screenRecordingProvider } }
+        set { state.withLock { $0.screenRecordingProvider = newValue } }
     }
-    
+
     public var threatHistory: [ThreatEvent] {
-        stateQueue.sync { _threatHistory }
+        state.withLock { $0.threatHistory }
     }
-    
+
     public var threatHistoryMaxSize: Int {
-        get { stateQueue.sync { _threatHistoryMaxSize } }
+        get { state.withLock { $0.threatHistoryMaxSize } }
         set {
-            stateQueue.sync(flags: .barrier) {
-                _threatHistoryMaxSize = max(newValue, 0)
-                if _threatHistory.count > _threatHistoryMaxSize {
-                    _threatHistory.removeFirst(_threatHistory.count - _threatHistoryMaxSize)
-                }
+            state.withLock {
+                $0.threatHistoryMaxSize = max(newValue, 0)
+                $0.trimHistory()
             }
         }
     }
-    
+
+    public var lastDetectorDiagnostics: [String: DetectorDiagnostic] {
+        state.withLock { $0.lastDetectorDiagnostics }
+    }
+
     public func clearThreatHistory() {
-        let persistenceEnabled = stateQueue.sync(flags: .barrier) { () -> Bool in
-            _threatHistory.removeAll()
-            return configuration.threatHistoryPersistenceEnabled
+        let (persistenceEnabled, pending) = state.withLock { s -> (Bool, DispatchWorkItem?) in
+            s.threatHistory.removeAll()
+            let pending = s.pendingPersist
+            s.pendingPersist = nil
+            return (s.configuration.threatHistoryPersistenceEnabled, pending)
         }
+        pending?.cancel()
         if persistenceEnabled {
-            persistLock.lock()
-            pendingPersist?.cancel()
-            pendingPersist = nil
-            persistLock.unlock()
             Self.persistenceQueue.async {
                 ThreatHistoryStore.shared.clear()
             }
         }
     }
 
-    private let persistLock = NSLock()
-    private var pendingPersist: DispatchWorkItem?
-    private var lastPersistDate = Date.distantPast
     private static let persistMinInterval: TimeInterval = 2
 
     private func schedulePersist() {
-        persistLock.lock()
-        defer { persistLock.unlock() }
-        pendingPersist?.cancel()
-        let item = DispatchWorkItem { [self] in
-            persistLock.lock()
-            pendingPersist = nil
-            lastPersistDate = Date()
-            persistLock.unlock()
-            ThreatHistoryStore.shared.save(stateQueue.sync { _threatHistory })
+        let (item, delay) = state.withLock { s -> (DispatchWorkItem, TimeInterval) in
+            s.pendingPersist?.cancel()
+            let item = DispatchWorkItem { [self] in
+                let history = state.withLock { s -> [ThreatEvent] in
+                    s.pendingPersist = nil
+                    s.lastPersistDate = Date()
+                    return s.threatHistory
+                }
+                ThreatHistoryStore.shared.save(history)
+            }
+            s.pendingPersist = item
+            return (item, max(0, Self.persistMinInterval - Date().timeIntervalSince(s.lastPersistDate)))
         }
-        pendingPersist = item
-        let delay = max(0, Self.persistMinInterval - Date().timeIntervalSince(lastPersistDate))
         Self.persistenceQueue.asyncAfter(deadline: .now() + delay, execute: item)
     }
-    
-    public var lastDetectorDiagnostics: [String: DetectorDiagnostic] {
-        stateQueue.sync { _lastDetectorDiagnostics }
-    }
-    
+
     // MARK: - Initialization
-    
+
     public init(configuration: DeviceSecurityConfiguration = .default) {
-        self.configuration = configuration
+        var initial = State(configuration: configuration)
         DSKIntegrityChecker.captureBaseline()
         if configuration.threatHistoryPersistenceEnabled {
-            let persisted = ThreatHistoryStore.shared.load()
-            if !persisted.isEmpty {
-                _threatHistory = persisted
-                if _threatHistory.count > _threatHistoryMaxSize {
-                    _threatHistory.removeFirst(_threatHistory.count - _threatHistoryMaxSize)
-                }
-            }
+            initial.threatHistory = ThreatHistoryStore.shared.load()
+            initial.trimHistory()
         }
+        state = LockedState(initial)
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
     }
-    
+
     deinit {
         stopMonitoring()
     }
-    
+
     // MARK: - Configuration
-    
+
     public func configure(_ configuration: DeviceSecurityConfiguration) {
-        let shouldLoadPersisted = stateQueue.sync(flags: .barrier) { () -> Bool in
-            let wasEnabled = self.configuration.threatHistoryPersistenceEnabled
-            self.configuration = configuration
-            return configuration.threatHistoryPersistenceEnabled && !wasEnabled && _threatHistory.isEmpty
+        let shouldLoadPersisted = state.withLock { s -> Bool in
+            let wasEnabled = s.configuration.threatHistoryPersistenceEnabled
+            s.configuration = configuration
+            return configuration.threatHistoryPersistenceEnabled && !wasEnabled && s.threatHistory.isEmpty
         }
         if shouldLoadPersisted {
             let persisted = ThreatHistoryStore.shared.load()
             if !persisted.isEmpty {
-                stateQueue.sync(flags: .barrier) {
-                    _threatHistory = persisted
-                    if _threatHistory.count > _threatHistoryMaxSize {
-                        _threatHistory.removeFirst(_threatHistory.count - _threatHistoryMaxSize)
-                    }
+                state.withLock {
+                    $0.threatHistory = persisted
+                    $0.trimHistory()
                 }
             }
         }
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
-        
-        if stateQueue.sync(execute: { isMonitoring }) {
-            runChecks()
+
+        if state.withLock({ $0.isMonitoring }) {
+            timerQueue.async { [weak self] in self?.runChecks() }
         }
     }
-    
+
     public func currentConfiguration() -> DeviceSecurityConfiguration {
-        stateQueue.sync { configuration }
+        state.withLock { $0.configuration }
     }
-    
+
     // MARK: - Handlers
     @discardableResult
     public func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
-        stateQueue.sync(flags: .barrier) { _onStatusChange = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onStatusChange = handler }
+            return s.onStatusChange != nil
+        }
+        if replaced { Self.logReplacedHandler("onStatusChange") }
         return self
     }
-    
+
     @discardableResult
     public func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
-        stateQueue.sync(flags: .barrier) { _onThreatDetected = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onThreatDetected = handler }
+            return s.onThreatDetected != nil
+        }
+        if replaced { Self.logReplacedHandler("onThreatDetected") }
         return self
     }
-    
+
     @discardableResult
     public func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
-        stateQueue.sync(flags: .barrier) { _onThreatEvent = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onThreatEvent = handler }
+            return s.onThreatEvent != nil
+        }
+        if replaced { Self.logReplacedHandler("onThreatEvent") }
         return self
     }
-    
+
+    private static func logReplacedHandler(_ name: String) {
+        logger.warning("\(name) replaced an existing handler; use addEventSink to observe from more than one place")
+    }
+
     // MARK: - Countermeasures
-    
+
     @discardableResult
     public func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
-        if case .threat(let t) = countermeasure.trigger, t.rawValue == "noThreat" {
-            return self
-        }
-        stateQueue.sync(flags: .barrier) { _countermeasures.append(countermeasure) }
+        state.withLock { $0.countermeasures.append(countermeasure) }
         return self
     }
-    
+
     @discardableResult
     public func removeCountermeasure(_ countermeasure: Countermeasure) -> Self {
-        stateQueue.sync(flags: .barrier) { _countermeasures.removeAll { $0 == countermeasure } }
+        state.withLock { $0.countermeasures.removeAll { $0 == countermeasure } }
         return self
     }
-    
+
     public func removeAllCountermeasures() {
-        stateQueue.sync(flags: .barrier) { _countermeasures.removeAll() }
+        state.withLock { $0.countermeasures.removeAll() }
     }
-    
+
     // MARK: - Event Sinks
-    
+
     @discardableResult
     public func addEventSink(_ sink: any SecurityEventSink) -> Self {
-        stateQueue.sync(flags: .barrier) {
-            _eventSinks = _eventSinks.filter { $0.value.sink != nil }
-            _eventSinks[ObjectIdentifier(sink)] = WeakSink(sink: sink)
+        state.withLock {
+            $0.eventSinks = $0.eventSinks.filter { $0.value.sink != nil }
+            $0.eventSinks[ObjectIdentifier(sink)] = WeakSink(sink: sink)
         }
         return self
     }
-    
+
     @discardableResult
     public func removeEventSink(_ sink: any SecurityEventSink) -> Self {
-        stateQueue.sync(flags: .barrier) { _ = _eventSinks.removeValue(forKey: ObjectIdentifier(sink)) }
+        state.withLock { _ = $0.eventSinks.removeValue(forKey: ObjectIdentifier(sink)) }
         return self
     }
-    
+
     public func removeAllEventSinks() {
-        stateQueue.sync(flags: .barrier) { _eventSinks.removeAll() }
+        state.withLock { $0.eventSinks.removeAll() }
     }
-    
+
     // MARK: - Check Coalescing
-    
+
     private let checkLock = NSLock()
     private var _inFlightCheckGroup: DispatchGroup?
     private var _lastCheckResult: SecurityResult?
     private var _lastCheckTime: Date?
     private var _checkCoalescingWindow: TimeInterval = 0.5
-    
+
     public var checkCoalescingWindow: TimeInterval {
         get { checkLock.lock(); defer { checkLock.unlock() }; return _checkCoalescingWindow }
         set { checkLock.lock(); _checkCoalescingWindow = max(newValue, 0); checkLock.unlock() }
     }
-    
+
     // MARK: - Check Methods
-    
+
     @discardableResult
     public func performCheck() -> SecurityResult {
         executeCheckCycle()
     }
-    
+
     public var isSecure: Bool {
         return performCheck().isSecure
     }
-    
+
     @discardableResult
     private func executeCheckCycle() -> SecurityResult {
         checkLock.lock()
@@ -298,36 +321,47 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             checkLock.unlock()
             return cached
         }
-        if let group = _inFlightCheckGroup {
+        var ownGroup: DispatchGroup?
+        if let inFlight = _inFlightCheckGroup {
+            if Thread.isMainThread {
+                if let cached = _lastCheckResult {
+                    checkLock.unlock()
+                    return cached
+                }
+                checkLock.unlock()
+            } else {
+                checkLock.unlock()
+                inFlight.wait()
+                checkLock.lock()
+                let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
+                checkLock.unlock()
+                return result
+            }
+        } else {
+            let group = DispatchGroup()
+            group.enter()
+            _inFlightCheckGroup = group
+            ownGroup = group
             checkLock.unlock()
-            group.wait()
-            checkLock.lock()
-            let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
-            checkLock.unlock()
-            return result
         }
-        let group = DispatchGroup()
-        group.enter()
-        _inFlightCheckGroup = group
-        checkLock.unlock()
-        
-        let result = gatherThreats()
-        let pending = stateQueue.sync(flags: .barrier) { applyResult(result) }
-        let events = firePending(pending, evidence: result.evidence)
-        fireEventSinks(result: result, statusChange: pending.statusChange, events: events)
-        
+
+        let (result, diagnostics) = gatherThreats()
+        let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
+        let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
+        fire(outcome, result: result, timedOut: timedOut)
+
         checkLock.lock()
         _lastCheckResult = result
         _lastCheckTime = Date()
-        _inFlightCheckGroup = nil
+        if ownGroup != nil { _inFlightCheckGroup = nil }
         checkLock.unlock()
-        
-        group.leave()
+
+        ownGroup?.leave()
         return result
     }
-    
+
     // MARK: - Async
-    
+
     @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await withCheckedContinuation { continuation in
@@ -341,75 +375,67 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             }
         }
     }
-    
+
     @available(iOS 15.0, *)
     public func isSecureAsync() async -> Bool {
         await performCheckAsync().isSecure
     }
-    
+
     // MARK: - AsyncStream
     @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
         let id = UUID()
         return AsyncStream { continuation in
-            self.stateQueue.sync(flags: .barrier) {
-                self._threatEventContinuations[id] = continuation
-            }
+            self.state.withLock { $0.threatEventContinuations[id] = continuation }
             continuation.onTermination = { [weak self] _ in
-                self?.stateQueue.sync(flags: .barrier) {
-                    _ = self?._threatEventContinuations.removeValue(forKey: id)
-                }
+                self?.state.withLock { _ = $0.threatEventContinuations.removeValue(forKey: id) }
             }
         }
     }
-    
+
     @available(iOS 15.0, *)
     public var statusUpdates: AsyncStream<SecurityStatus> {
         let id = UUID()
         return AsyncStream { continuation in
-            self.stateQueue.sync(flags: .barrier) {
-                self._statusContinuations[id] = continuation
-            }
+            self.state.withLock { $0.statusContinuations[id] = continuation }
             continuation.onTermination = { [weak self] _ in
-                self?.stateQueue.sync(flags: .barrier) {
-                    _ = self?._statusContinuations.removeValue(forKey: id)
-                }
+                self?.state.withLock { _ = $0.statusContinuations.removeValue(forKey: id) }
             }
         }
     }
-    
+
     // MARK: - Monitoring
-    
+
     public func startMonitoring() {
-        let alreadyRunning = stateQueue.sync(flags: .barrier) { () -> Bool in
-            if isMonitoring { return true }
-            isMonitoring = true
-            return false
+        let started = state.withLock { s -> DeviceSecurityConfiguration? in
+            if s.isMonitoring { return nil }
+            s.isMonitoring = true
+            return s.configuration
         }
-        guard !alreadyRunning else { return }
-        
+        guard let cfg = started else { return }
+
 #if !DEBUG
-        if stateQueue.sync(execute: { configuration.debuggerCheckEnabled }) {
+        if cfg.debuggerCheckEnabled {
             DebuggerDetector.applyDenyAttach()
         }
 #endif
-        
-        if stateQueue.sync(execute: { configuration.screenshotDetectionEnabled }) {
+
+        if cfg.screenshotDetectionEnabled {
             ScreenshotDetector.startObserving()
         }
-        
-        if stateQueue.sync(execute: { configuration.clipboardMonitoringEnabled }) {
+
+        if cfg.clipboardMonitoringEnabled {
             ClipboardMonitor.startObserving()
         }
-        
-        if stateQueue.sync(execute: { configuration.externalDisplayDetectionEnabled }) {
+
+        if cfg.externalDisplayDetectionEnabled {
             ExternalDisplayDetector.startObserving()
         }
-        
-        if stateQueue.sync(execute: { configuration.keyboardExtensionDetectionEnabled }) {
+
+        if cfg.keyboardExtensionDetectionEnabled {
             KeyboardExtensionMonitor.startObserving()
         }
-        
+
         timerQueue.async { [weak self] in
             guard let self else { return }
             self.runChecks()
@@ -418,60 +444,61 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     public func stopMonitoring() {
-        stateQueue.sync(flags: .barrier) {
-            isMonitoring = false
-            _currentInterval = _baseInterval
-            _consecutiveCleanCycles = 0
+        let timer = state.withLock { s -> DispatchSourceTimer? in
+            s.isMonitoring = false
+            s.currentInterval = s.baseInterval
+            s.consecutiveCleanCycles = 0
+            s.lastCycleThreats = []
+            let timer = s.timer
+            s.timer = nil
+            return timer
         }
-        timerLock.lock()
-        monitoringTimer?.cancel()
-        monitoringTimer = nil
-        timerLock.unlock()
+        timer?.cancel()
         ScreenshotDetector.stopObserving()
         ClipboardMonitor.stopObserving()
         ExternalDisplayDetector.stopObserving()
         KeyboardExtensionMonitor.stopObserving()
     }
-    
+
     // MARK: - Private
-    
+
     private func runChecks() {
         let result = executeCheckCycle()
-        
-        let hasThreats = !result.threats.isEmpty
-        let (interval, cycles) = stateQueue.sync(flags: .barrier) { () -> (TimeInterval, Int) in
-            if hasThreats {
-                _consecutiveCleanCycles = 0
-                _currentInterval = _minInterval
+
+        let threats = Set(result.threats)
+        let (interval, cycles) = state.withLock { s -> (TimeInterval, Int) in
+            let hasNewThreat = !threats.subtracting(s.lastCycleThreats).isEmpty
+            let hasSevereThreat = threats.contains { $0.severity >= .high }
+            s.lastCycleThreats = threats
+            if hasNewThreat || hasSevereThreat {
+                s.consecutiveCleanCycles = 0
+                s.currentInterval = s.minInterval
             } else {
-                _consecutiveCleanCycles += 1
-                let backoff = _baseInterval * pow(2.0, Double(min(_consecutiveCleanCycles, 10)))
-                _currentInterval = min(max(backoff, _minInterval), _maxInterval)
+                s.consecutiveCleanCycles += 1
+                let backoff = s.baseInterval * pow(2.0, Double(min(s.consecutiveCleanCycles - 1, 10)))
+                s.currentInterval = min(max(backoff, s.minInterval), s.maxInterval)
             }
-            return (_currentInterval, _consecutiveCleanCycles)
+            return (s.currentInterval, s.consecutiveCleanCycles)
         }
-        Self.logger.debug("Adaptive interval: \(interval)s (cleanCycles: \(cycles), threats: \(hasThreats))")
+        Self.logger.debug("Adaptive interval: \(interval)s (cleanCycles: \(cycles), threats: \(!threats.isEmpty))")
     }
-    
+
     private func scheduleNextCheck() {
-        let interval = stateQueue.sync { _currentInterval }
-
-        timerLock.lock()
-        defer { timerLock.unlock() }
-        guard stateQueue.sync(execute: { isMonitoring }) else { return }
-
-        let timer = DispatchSource.makeTimerSource(queue: timerQueue)
-        timer.schedule(deadline: .now() + interval)
-        timer.setEventHandler { [weak self] in
-            guard let self else { return }
-            self.runChecks()
-            self.scheduleNextCheck()
+        state.withLock { s in
+            guard s.isMonitoring else { return }
+            let timer = DispatchSource.makeTimerSource(queue: timerQueue)
+            timer.schedule(deadline: .now() + s.currentInterval)
+            timer.setEventHandler { [weak self] in
+                guard let self else { return }
+                self.runChecks()
+                self.scheduleNextCheck()
+            }
+            s.timer?.cancel()
+            s.timer = timer
+            timer.resume()
         }
-        monitoringTimer?.cancel()
-        monitoringTimer = timer
-        timer.resume()
     }
-    
+
     private static let logger = SecurityLogger.security(subsystem: "SecurityMonitor")
     
     private static let detectorQueue = DispatchQueue(
@@ -516,8 +543,15 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private struct DetectorEntry {
         let threat: SecurityThreat
         let enabled: Bool
-        let run: () -> Bool
-        let evidence: () -> [String]
+        let run: () -> [String]?
+    }
+
+    private static func flagged(_ detected: Bool, _ evidence: @autoclosure () -> [String]) -> [String]? {
+        detected ? evidence() : nil
+    }
+
+    private static func flagged(_ evidence: [String]) -> [String]? {
+        evidence.isEmpty ? nil : evidence
     }
     
     private func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
@@ -528,209 +562,157 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 #endif
         return [
             DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
-                          run: { JailbreakDetector.isJailbroken() },
-                          evidence: { JailbreakDetector.getDetectionDetails() }),
+                          run: { Self.flagged(JailbreakDetector.getDetectionDetails()) }),
             DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
-                          run: { DebuggerDetector.isDebuggerAttached() },
-                          evidence: { DebuggerDetector.getDetectionResults().filter { $0.value }.map { $0.key } }),
+                          run: { Self.flagged(DebuggerDetector.triggeredMethods()) }),
             DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
-                          run: { EmulatorDetector.isEmulator() },
-                          evidence: { EmulatorDetector.detectEmulator().detectionMethods }),
+                          run: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
-                          run: { ReverseEngineeringDetector.isReverseEngineered() },
-                          evidence: { ["reverseEngineeringToolDetected"] }),
+                          run: { Self.flagged(ReverseEngineeringDetector.isReverseEngineered(), ["reverseEngineeringToolDetected"]) }),
             DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
-                          run: { AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) },
-                          evidence: { ["integrityCheckFailed"] }),
+                          run: { Self.flagged(AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID), ["integrityCheckFailed"]) }),
             DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
-                          run: { provider?.isScreenBeingRecorded() ?? false },
-                          evidence: { ["screenBeingRecorded"] }),
+                          run: { Self.flagged(provider?.isScreenBeingRecorded() ?? false, ["screenBeingRecorded"]) }),
             DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
-                          run: { HookDetector.isFunctionHooked() },
-                          evidence: { HookDetector.collectEvidence() }),
+                          run: { Self.flagged(HookDetector.isFunctionHooked(), HookDetector.collectEvidence()) }),
             DetectorEntry(threat: .pinningBypassed, enabled: cfg.pinningBypassDetectionEnabled,
-                          run: { CertificatePinningDetector.isPinningBypassed() },
-                          evidence: { ["pinningBypassDetected"] }),
+                          run: { Self.flagged(CertificatePinningDetector.isPinningBypassed(), ["pinningBypassDetected"]) }),
             DetectorEntry(threat: .vpnDetected, enabled: cfg.vpnProxyDetectionEnabled,
-                          run: { VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs) },
-                          evidence: { ["vpnConnectionActive"] }),
+                          run: { Self.flagged(VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs), ["vpnConnectionActive"]) }),
             DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
-                          run: { VPNProxyDetector.isProxyActive() },
-                          evidence: { ["proxyConfigured"] }),
+                          run: { Self.flagged(VPNProxyDetector.isProxyActive(), ["proxyConfigured"]) }),
             DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
-                          run: { SwizzlingDetector.isSwizzled() },
-                          evidence: { ["methodSwizzlingDetected"] }),
+                          run: { Self.flagged(SwizzlingDetector.isSwizzled(), ["methodSwizzlingDetected"]) }),
             DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
-                          run: { FridaDetector.isFridaDetected(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) },
-                          evidence: { FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) }),
+                          run: { Self.flagged(FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)) }),
             DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,
-                          run: { AttestationDetector.isAttestationFailed() },
-                          evidence: { ["attestationFailed"] }),
+                          run: { Self.flagged(AttestationDetector.isAttestationFailed(), ["attestationFailed"]) }),
             DetectorEntry(threat: .dskTampered, enabled: true,
-                          run: { DSKIntegrityChecker.isDSKCompromised() },
-                          evidence: { ["dskIntegrityCheckFailed"] }),
+                          run: { Self.flagged(DSKIntegrityChecker.isDSKCompromised(), ["dskIntegrityCheckFailed"]) }),
             DetectorEntry(threat: .repackaged, enabled: cfg.antiRepackagingEnabled,
-                          run: { RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash) },
-                          evidence: { ["signingCertificateMismatch"] }),
+                          run: { Self.flagged(RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash), ["signingCertificateMismatch"]) }),
             DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
-                          run: { ScreenshotDetector.wasScreenshotTaken() },
-                          evidence: { ["screenshotDetectedInWindow"] }),
+                          run: { Self.flagged(ScreenshotDetector.wasScreenshotTaken(), ["screenshotDetectedInWindow"]) }),
             DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
-                          run: { DylibInjectionDetector.isDylibInjected() },
-                          evidence: { DylibInjectionDetector.collectEvidence() }),
+                          run: { Self.flagged(DylibInjectionDetector.isDylibInjected(), DylibInjectionDetector.collectEvidence()) }),
             DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
-                          run: { MDMDetector.isManagedConfigurationPresent() },
-                          evidence: { MDMDetector.collectEvidence() }),
+                          run: { Self.flagged(MDMDetector.isManagedConfigurationPresent(), MDMDetector.collectEvidence()) }),
             DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
-                          run: { ClipboardMonitor.wasClipboardModifiedExternally() },
-                          evidence: { ClipboardMonitor.collectEvidence() }),
+                          run: { Self.flagged(ClipboardMonitor.wasClipboardModifiedExternally(), ClipboardMonitor.collectEvidence()) }),
             DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
-                          run: { ExternalDisplayDetector.isExternalDisplayConnected() },
-                          evidence: { ExternalDisplayDetector.collectEvidence() }),
+                          run: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
-                          run: { KeyboardExtensionMonitor.isThirdPartyKeyboardActive() },
-                          evidence: { KeyboardExtensionMonitor.collectEvidence() })
+                          run: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) })
         ]
     }
     
-    private func gatherThreats() -> SecurityResult {
-        let (cfg, provider) = stateQueue.sync { (configuration, _screenRecordingProvider) }
+
+    private func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
+        let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
         var threats: [SecurityThreat] = []
         var evidence: [SecurityThreat: [String]] = [:]
         var diagnostics: [String: DetectorDiagnostic] = [:]
-        
+
         for entry in detectorEntries(cfg, provider) where entry.enabled {
-            if runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) == true {
+            if let found = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
                 threats.append(entry.threat)
-                evidence[entry.threat] = entry.evidence()
+                evidence[entry.threat] = found
             }
         }
-        
-        stateQueue.sync(flags: .barrier) { _lastDetectorDiagnostics = diagnostics }
-        
-        return SecurityResult(threats: threats, evidence: evidence)
+
+        return (SecurityResult(threats: threats, evidence: evidence), diagnostics)
     }
-    
-    private func applyResult(_ result: SecurityResult) -> (
-        statusChange: SecurityStatus?,
-        historyThreats: [SecurityThreat],
-        callbackThreats: [SecurityThreat],
-        currentThreats: [SecurityThreat],
-        detectedAt: Date
-    ) {
+
+    private func applyResult(_ result: SecurityResult, diagnostics: [String: DetectorDiagnostic], to s: inout State) -> CycleOutcome {
+        s.lastDetectorDiagnostics = diagnostics
+
+        var outcome = CycleOutcome()
         let newStatus = mapToStatus(result)
-        var statusChange: SecurityStatus?
-        if newStatus != _status {
-            _status = newStatus
-            statusChange = newStatus
+        if newStatus != s.status {
+            s.status = newStatus
+            outcome.statusChange = newStatus
         }
-        
+
         let currentThreats = Set(result.threats)
-        let historyThreats = currentThreats.subtracting(_previousThreats)
-        _previousThreats = currentThreats
-        hasPerformedInitialCheck = true
-        
+        let newThreats = result.threats.filter { !s.previousThreats.contains($0) }
+        s.previousThreats = currentThreats
+
         let now = Date()
-        let callbackThreats = Array(historyThreats.filter { threat in
-            guard let last = _lastThreatCallbackTime[threat] else { return true }
-            return now.timeIntervalSince(last) >= _threatCallbackThrottleInterval
-        })
-        for threat in callbackThreats {
-            _lastThreatCallbackTime[threat] = now
+        outcome.historyEvents = newThreats.map { threat in
+            ThreatEvent(threat: threat, severity: threat.severity, detectedAt: now, evidence: result.evidence[threat] ?? [])
         }
-        
-        return (statusChange, Array(historyThreats), callbackThreats, Array(currentThreats), now)
+        outcome.callbackEvents = outcome.historyEvents.filter { event in
+            guard let last = s.lastThreatCallbackTime[event.threat] else { return true }
+            return now.timeIntervalSince(last) >= s.threatCallbackThrottleInterval
+        }
+        for event in outcome.callbackEvents {
+            s.lastThreatCallbackTime[event.threat] = now
+        }
+        outcome.currentThreats = Array(currentThreats)
+
+        if !outcome.historyEvents.isEmpty {
+            s.threatHistory.append(contentsOf: outcome.historyEvents)
+            s.trimHistory()
+            outcome.persist = s.configuration.threatHistoryPersistenceEnabled
+            outcome.threatContinuations = Array(s.threatEventContinuations.values)
+        }
+        if outcome.statusChange != nil {
+            outcome.statusContinuations = Array(s.statusContinuations.values)
+        }
+
+        outcome.statusHandler = s.onStatusChange
+        outcome.threatHandler = s.onThreatDetected
+        outcome.threatEventHandler = s.onThreatEvent
+        outcome.countermeasures = s.countermeasures
+        outcome.sinks = s.eventSinks.values.compactMap { $0.sink }
+        return outcome
     }
-    
-    @discardableResult
-    private func firePending(
-        _ pending: (
-            statusChange: SecurityStatus?,
-            historyThreats: [SecurityThreat],
-            callbackThreats: [SecurityThreat],
-            currentThreats: [SecurityThreat],
-            detectedAt: Date
-        ),
-        evidence: [SecurityThreat: [String]]
-    ) -> [ThreatEvent] {
-        guard pending.statusChange != nil || !pending.historyThreats.isEmpty || !pending.currentThreats.isEmpty else { return [] }
-        
-        let (statusHandler, threatHandler, threatEventHandler, countermeasures) = stateQueue.sync {
-            (_onStatusChange, _onThreatDetected, _onThreatEvent, _countermeasures)
+
+    private func fire(_ outcome: CycleOutcome, result: SecurityResult, timedOut: [String]) {
+        for event in outcome.historyEvents {
+            for continuation in outcome.threatContinuations { continuation.yield(event) }
         }
-        
-        let historyEvents = pending.historyThreats.map { threat in
-            ThreatEvent(
-                threat: threat,
-                severity: threat.severity,
-                detectedAt: pending.detectedAt,
-                evidence: evidence[threat] ?? []
-            )
+        if let status = outcome.statusChange {
+            for continuation in outcome.statusContinuations { continuation.yield(status) }
         }
-        let historyEventsByThreat = Dictionary(uniqueKeysWithValues: zip(pending.historyThreats, historyEvents))
-        let callbackEvents = pending.callbackThreats.compactMap { historyEventsByThreat[$0] }
-        
-        if !historyEvents.isEmpty {
-            let persistenceEnabled = stateQueue.sync(flags: .barrier) { () -> Bool in
-                _threatHistory.append(contentsOf: historyEvents)
-                if _threatHistory.count > _threatHistoryMaxSize {
-                    _threatHistory.removeFirst(_threatHistory.count - _threatHistoryMaxSize)
-                }
-                for event in historyEvents {
-                    for continuation in _threatEventContinuations.values {
-                        continuation.yield(event)
-                    }
-                }
-                return configuration.threatHistoryPersistenceEnabled
-            }
-            if persistenceEnabled {
-                schedulePersist()
-            }
+        if outcome.persist {
+            schedulePersist()
         }
-        
-        if let status = pending.statusChange {
-            stateQueue.sync(flags: .barrier) {
-                for continuation in _statusContinuations.values {
-                    continuation.yield(status)
-                }
-            }
-        }
-        
-        guard pending.statusChange != nil || !pending.callbackThreats.isEmpty || !countermeasures.isEmpty else { return historyEvents }
+
+        let callbackThreats = outcome.callbackEvents.map(\.threat)
+        let hasHandlerWork = outcome.statusChange != nil || !callbackThreats.isEmpty || !outcome.countermeasures.isEmpty
+        guard hasHandlerWork || !outcome.sinks.isEmpty else { return }
+
         DispatchQueue.main.async {
-            for cm in countermeasures {
-                let targets = cm.throttled ? pending.callbackThreats : pending.currentThreats
+            for cm in outcome.countermeasures {
+                let targets = cm.throttled ? callbackThreats : outcome.currentThreats
                 for threat in targets where cm.matches(threat) {
                     cm.action(threat)
                 }
             }
-            
-            if let status = pending.statusChange {
-                statusHandler?(status)
+            if let status = outcome.statusChange {
+                outcome.statusHandler?(status)
             }
-            for (threat, event) in zip(pending.callbackThreats, callbackEvents) {
-                threatHandler?(threat)
-                threatEventHandler?(event)
+            for event in outcome.callbackEvents {
+                outcome.threatHandler?(event.threat)
+                outcome.threatEventHandler?(event)
             }
-        }
-        return historyEvents
-    }
-    
-    private func fireEventSinks(result: SecurityResult, statusChange: SecurityStatus?, events: [ThreatEvent]) {
-        let sinks = stateQueue.sync { _eventSinks.values.compactMap { $0.sink } }
-        guard !sinks.isEmpty else { return }
-        DispatchQueue.main.async {
-            if let status = statusChange {
+
+            let sinks = outcome.sinks
+            if let status = outcome.statusChange {
                 for sink in sinks { sink.statusChanged(to: status) }
             }
-            for event in events {
+            for event in outcome.historyEvents {
                 for sink in sinks { sink.threatDetected(event) }
+            }
+            for detector in timedOut {
+                for sink in sinks { sink.detectorTimedOut(detector) }
             }
             for sink in sinks { sink.checkCompleted(result) }
         }
     }
-    
+
     private func mapToStatus(_ result: SecurityResult) -> SecurityStatus {
         if result.isSecure { return .secure }
         

@@ -26,6 +26,10 @@ final class DebuggerDetectorTests: XCTestCase {
         XCTAssertFalse(results.isEmpty, "Detection results should have entries")
     }
 
+    func testTriggeredMethods_matchesIsDebuggerAttached() {
+        XCTAssertEqual(DebuggerDetector.triggeredMethods().isEmpty, !DebuggerDetector.isDebuggerAttached())
+    }
+
     // MARK: - SecurityResult Integration
 
     func testSecurityResult_isDebuggerAttached() {

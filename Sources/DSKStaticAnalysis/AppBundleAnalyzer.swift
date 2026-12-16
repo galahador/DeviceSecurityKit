@@ -52,20 +52,21 @@ public struct AppBundleAnalyzer {
     }
 
     public func codeResourcesHashMismatches(criticalFiles: [String]? = nil) -> [String] {
-        guard let plist = codeResources,
-              let files2 = plist["files2"] as? [String: Any] else {
-            return []
+        guard let files2 = codeResources?["files2"] as? [String: Any] else {
+            return ["_CodeSignature/CodeResources"]
         }
 
         var mismatches: [String] = []
         for relativePath in (criticalFiles ?? defaultCriticalFiles()) {
             guard let entry = files2[relativePath] as? [String: Any],
                   let hashData = entry["hash2"] as? Data else {
+                if criticalFiles != nil { mismatches.append(relativePath) }
                 continue
             }
 
             let fullPath = bundlePath + "/" + relativePath
             guard let fileData = try? Data(contentsOf: URL(fileURLWithPath: fullPath), options: .mappedIfSafe) else {
+                mismatches.append(relativePath)
                 continue
             }
 
@@ -94,6 +95,11 @@ public struct AppBundleAnalyzer {
     public func hasMachOCodeSignature() -> Bool {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: executablePath), options: .mappedIfSafe) else { return false }
         return MachOCodeSignature.hasCodeSignatureLoadCommand(data)
+    }
+
+    public func executableMatchesCodeDirectory() -> Bool {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: executablePath), options: .mappedIfSafe) else { return false }
+        return MachOCodeSignature.executableMatchesCodeDirectory(data)
     }
 
     // MARK: - Leaf signing certificate

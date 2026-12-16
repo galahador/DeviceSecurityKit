@@ -45,10 +45,16 @@ func parseArguments(_ arguments: [String]) -> ParseResult {
         switch arg {
         case "-h", "--help":
             return .help
-        case "--expected-certificate-hash":
-            options.expectedCertificateHash = args.next()
-        case "--expected-team-id":
-            options.expectedTeamID = args.next()
+        case "--expected-certificate-hash", "--expected-team-id":
+            guard let value = args.next(), !value.hasPrefix("-") else {
+                FileHandle.standardError.write("Missing value for \(arg)\n".data(using: .utf8)!)
+                return .error
+            }
+            if arg == "--expected-certificate-hash" {
+                options.expectedCertificateHash = value
+            } else {
+                options.expectedTeamID = value
+            }
         default:
             if options.inputPath == nil {
                 options.inputPath = arg
@@ -68,6 +74,10 @@ func extractIPA(at path: String) throws -> String {
     let tempDir = FileManager.default.temporaryDirectory
         .appendingPathComponent("dsk-scan-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    var succeeded = false
+    defer {
+        if !succeeded { try? FileManager.default.removeItem(at: tempDir) }
+    }
 
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -86,6 +96,7 @@ func extractIPA(at path: String) throws -> String {
         throw CLIError.appBundleNotFound(path)
     }
 
+    succeeded = true
     return payloadDir.appendingPathComponent(appName).path
 }
 #else
@@ -143,6 +154,13 @@ func runChecks(bundlePath: String, options: CLIOptions) -> [CheckResult] {
         detail: hasSignature ? nil : "LC_CODE_SIGNATURE load command missing"
     ))
 
+    let executableIntact = analyzer.executableMatchesCodeDirectory()
+    results.append(CheckResult(
+        name: "Executable code directory",
+        passed: executableIntact,
+        detail: executableIntact ? nil : "Executable pages do not match the Mach-O code directory"
+    ))
+
     let leafHash = analyzer.leafCertificateSHA256Hex()
     if let expected = options.expectedCertificateHash {
         let passed = leafHash?.lowercased() == expected.lowercased()
@@ -155,7 +173,7 @@ func runChecks(bundlePath: String, options: CLIOptions) -> [CheckResult] {
         results.append(CheckResult(
             name: "Signing certificate hash",
             passed: true,
-            detail: leafHash.map { "Current hash: \($0)" } ?? "Could not extract leaf certificate"
+            detail: "SKIPPED (no --expected-certificate-hash given). " + (leafHash.map { "Current hash: \($0)" } ?? "Could not extract leaf certificate")
         ))
     }
 

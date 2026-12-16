@@ -39,12 +39,15 @@ internal struct AttestationStateStore {
 
         let status = SecItemCopyMatching(query as CFDictionary, nil)
         if status == errSecSuccess {
-            let attributes: [String: Any] = [kSecValueData as String: data]
+            let attributes: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            ]
             SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         } else {
             var addQuery = query
             addQuery[kSecValueData as String] = data
-            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             SecItemAdd(addQuery as CFDictionary, nil)
         }
     }
@@ -71,7 +74,7 @@ internal struct AttestationStateStore {
             kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
             kSecValueData as String: Data(),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         let status = SecItemAdd(probeQuery as CFDictionary, nil)
         if status == errSecSuccess {

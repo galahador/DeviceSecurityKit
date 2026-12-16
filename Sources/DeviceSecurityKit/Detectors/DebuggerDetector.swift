@@ -21,19 +21,14 @@ public final class DebuggerDetector {
         static let methodEnvironment = "environment"
         static let methodTiming = "timing"
         static let methodBreakpoint = "breakpoint"
-        static let methodTextIntegrity = "textIntegrity"
         static let methodExceptionPorts = "exceptionPorts"
         static let methodSeparator = ", "
         static let listSeparator = ","
-
-        static let textSegment = "__TEXT"
-        static let textSection = "__text"
 
         static let denyAttachApplied = "PT_DENY_ATTACH hardening applied"
         static let ptracedFlag = "P_TRACED flag detected via sysctl"
         static let arm64Breakpoint = "ARM64 breakpoint instruction detected"
         static let x86Breakpoint = "x86/x64 breakpoint instruction detected"
-        static let textIntegrityFailed = "Text segment integrity check failed — possible breakpoint insertion"
 
         static func methodTriggered(_ method: String) -> String {
             "Debugger detection method '\(method)' triggered"
@@ -100,17 +95,32 @@ public final class DebuggerDetector {
 #endif
     }
     
-    public static func isDebuggerAttached() -> Bool {
-        let detectionResults = [
+    private static func runAllChecks() -> [(String, Bool)] {
+        return [
             (Constants.methodSysctl, checkDebuggerWithSysctl()),
             (Constants.methodPtrace, checkDebuggerWithPtrace()),
             (Constants.methodParentProcess, checkDebuggerWithGetppid()),
             (Constants.methodEnvironment, checkDebuggerEnvironment()),
             (Constants.methodTiming, checkTimingAnalysis()),
             (Constants.methodBreakpoint, checkBreakpointDetection()),
-            (Constants.methodTextIntegrity, checkTextSegmentIntegrity()),
             (Constants.methodExceptionPorts, checkExceptionPorts())
         ]
+    }
+
+    public static func triggeredMethods() -> [String] {
+#if DEBUG
+        return []
+#else
+        let triggered = runAllChecks().compactMap { $0.1 ? $0.0 : nil }
+        if !triggered.isEmpty {
+            logger.warning(Constants.attachedVia(triggered.joined(separator: Constants.methodSeparator)))
+        }
+        return triggered
+#endif
+    }
+
+    public static func isDebuggerAttached() -> Bool {
+        let detectionResults = runAllChecks()
 
 #if DEBUG
         for (method, detected) in detectionResults {
@@ -137,7 +147,6 @@ public final class DebuggerDetector {
             Constants.methodEnvironment: checkDebuggerEnvironment(),
             Constants.methodTiming: checkTimingAnalysis(),
             Constants.methodBreakpoint: checkBreakpointDetection(),
-            Constants.methodTextIntegrity: checkTextSegmentIntegrity(),
             Constants.methodExceptionPorts: checkExceptionPorts()
         ]
     }
@@ -318,47 +327,6 @@ public final class DebuggerDetector {
                 if bytes.advanced(by: i).pointee == 0xC3 { break }
             }
 #endif
-        }
-
-        return false
-#else
-        return false
-#endif
-    }
-
-    // MARK: - Text Segment Integrity Check
-
-    private static func checkTextSegmentIntegrity() -> Bool {
-#if !DEBUG && arch(arm64)
-        guard let header = _dyld_get_image_header(0) else { return false }
-        var size: UInt = 0
-        guard let section = header.withMemoryRebound(to: mach_header_64.self, capacity: 1, {
-            getsectiondata($0, Constants.textSegment, Constants.textSection, &size)
-        }) else { return false }
-        guard size > 0 else { return false }
-
-        let checkSize = min(Int(size), 4096)
-        let ptr = UnsafeRawPointer(section)
-
-        var sum1: UInt64 = 0
-        for i in 0..<checkSize {
-            sum1 = sum1 &+ UInt64(ptr.load(fromByteOffset: i, as: UInt8.self))
-            sum1 = (sum1 << 1) | (sum1 >> 63) // rotate left
-        }
-
-        var dummy = 0
-        for i in 0..<100 { dummy = dummy &+ i }
-        withUnsafePointer(to: &dummy) { _ in }
-
-        var sum2: UInt64 = 0
-        for i in 0..<checkSize {
-            sum2 = sum2 &+ UInt64(ptr.load(fromByteOffset: i, as: UInt8.self))
-            sum2 = (sum2 << 1) | (sum2 >> 63)
-        }
-
-        if sum1 != sum2 {
-            logger.info(Constants.textIntegrityFailed)
-            return true
         }
 
         return false

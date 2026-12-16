@@ -20,11 +20,14 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     // MARK: - Public API
     
     public func sign(_ result: SecurityResult) throws -> SignedSecurityReport {
+        try sign(result, nonce: UUID().uuidString)
+    }
+
+    public func sign(_ result: SecurityResult, nonce: String) throws -> SignedSecurityReport {
         let now = Date()
-        let inner = DSKReportPayload(nonce: UUID().uuidString, generatedAt: now, result: result)
+        let inner = DSKReportPayload(nonce: nonce, generatedAt: now, result: result)
         let payloadData = try JSONEncoder.dskReport.encode(inner)
-        let sig = try signData(payloadData)
-        let pubKey = try publicKeyData()
+        let (sig, pubKey) = try signAndExportPublicKey(payloadData)
         return SignedSecurityReport(payload: payloadData, signature: sig, publicKey: pubKey, generatedAt: now)
     }
     
@@ -51,12 +54,23 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     }
     
     // MARK: - Private
-    private func signData(_ data: Data) throws -> Data {
+    private func migrateAccessibility() {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: keychainService,
+            kSecAttrAccount: keychainAccount
+        ]
+        let attributes: [CFString: Any] = [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    }
+
+    private func signAndExportPublicKey(_ data: Data) throws -> (signature: Data, publicKey: Data) {
 #if targetEnvironment(simulator)
-        return try softwareKey().signature(for: data).derRepresentation
+        let key = try softwareKey()
 #else
-        return try secureEnclaveKey().signature(for: data).derRepresentation
+        let key = try secureEnclaveKey()
 #endif
+        return (try key.signature(for: data).derRepresentation, key.publicKey.x963Representation)
     }
     
     // MARK: - Secure Enclave (on-device)
@@ -83,7 +97,9 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
             throw DSKSigningError.keychainError(status)
         }
         do {
-            return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
+            let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
+            migrateAccessibility()
+            return key
         } catch {
             // SE key was deleted externally (e.g. Keychain purge) — remove the stale
             let deleteQuery: [CFString: Any] = [
@@ -103,7 +119,7 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
             kSecAttrService: keychainService,
             kSecAttrAccount: keychainAccount,
             kSecValueData: key.dataRepresentation,
-            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         let status = SecItemAdd(attrs as CFDictionary, nil)
         guard status == errSecSuccess || status == errSecDuplicateItem else {
@@ -136,7 +152,9 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
             if status == errSecItemNotFound { return nil }
             throw DSKSigningError.keychainError(status)
         }
-        return try P256.Signing.PrivateKey(rawRepresentation: data)
+        let key = try P256.Signing.PrivateKey(rawRepresentation: data)
+        migrateAccessibility()
+        return key
     }
     
     private func generateSoftwareKey() throws -> P256.Signing.PrivateKey {
@@ -146,7 +164,7 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
             kSecAttrService: keychainService,
             kSecAttrAccount: keychainAccount,
             kSecValueData: key.rawRepresentation,
-            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         let status = SecItemAdd(attrs as CFDictionary, nil)
         guard status == errSecSuccess || status == errSecDuplicateItem else {
