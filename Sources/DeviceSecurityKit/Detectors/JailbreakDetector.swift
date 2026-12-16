@@ -90,9 +90,8 @@ public final class JailbreakDetector {
         if checkSandboxIntegrity()  { evidence.append(Constants.evidenceSandboxEscape) }
         if checkForkCapability()    { evidence.append(Constants.evidenceForkSucceeded) }
         evidence.append(contentsOf: collectURLSchemeEvidence())
-        evidence.append(contentsOf: collectSymlinkEvidence())
         evidence.append(contentsOf: collectEnvVarEvidence())
-        evidence.append(contentsOf: collectPrebootEvidence())
+        evidence.append(contentsOf: collectPrebootEnumerationEvidence())
         evidence.append(contentsOf: collectAntiDetectionToolEvidence())
         return evidence
     }
@@ -104,6 +103,14 @@ public final class JailbreakDetector {
         for path in filesystemPaths {
             if FileManager.default.fileExists(atPath: path) {
                 found.append(Constants.suspiciousPath(path))
+                if path.contains(Constants.prebootMarker) || path.contains(Constants.jailbreakRootMarker) {
+                    found.append(Constants.prebootPathEvidence(path))
+                }
+            }
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+               let fileType = attrs[.type] as? FileAttributeType,
+               fileType == .typeSymbolicLink {
+                found.append(Constants.symbolicLink(path))
             }
         }
         return found
@@ -115,18 +122,6 @@ public final class JailbreakDetector {
         for scheme in jailbreakListOptions.urlSchemes {
             if let url = URL(string: scheme), checker(url) {
                 found.append(Constants.urlSchemeResponds(scheme))
-            }
-        }
-        return found
-    }
-
-    private static func collectSymlinkEvidence() -> [String] {
-        var found: [String] = []
-        for path in filesystemPaths {
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-               let fileType = attrs[.type] as? FileAttributeType,
-               fileType == .typeSymbolicLink {
-                found.append(Constants.symbolicLink(path))
             }
         }
         return found
@@ -160,7 +155,7 @@ public final class JailbreakDetector {
         return found
     }
 
-    private static func collectPrebootEvidence() -> [String] {
+    private static func collectPrebootEnumerationEvidence() -> [String] {
         var found: [String] = []
         if let entries = try? FileManager.default.contentsOfDirectory(atPath: prebootPath) {
             for entry in entries {
@@ -168,12 +163,6 @@ public final class JailbreakDetector {
                 if FileManager.default.fileExists(atPath: jbPath) {
                     found.append(Constants.prebootPathEvidence(jbPath))
                 }
-            }
-        }
-        for path in filesystemPaths {
-            guard path.contains(Constants.prebootMarker) || path.contains(Constants.jailbreakRootMarker) else { continue }
-            if FileManager.default.fileExists(atPath: path) {
-                found.append(Constants.prebootPathEvidence(path))
             }
         }
         return found

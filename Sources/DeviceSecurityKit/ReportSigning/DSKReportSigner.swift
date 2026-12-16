@@ -27,8 +27,7 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
         let now = Date()
         let inner = DSKReportPayload(nonce: nonce, generatedAt: now, result: result)
         let payloadData = try JSONEncoder.dskReport.encode(inner)
-        let sig = try signData(payloadData)
-        let pubKey = try publicKeyData()
+        let (sig, pubKey) = try signAndExportPublicKey(payloadData)
         return SignedSecurityReport(payload: payloadData, signature: sig, publicKey: pubKey, generatedAt: now)
     }
     
@@ -65,12 +64,13 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
         SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     }
 
-    private func signData(_ data: Data) throws -> Data {
+    private func signAndExportPublicKey(_ data: Data) throws -> (signature: Data, publicKey: Data) {
 #if targetEnvironment(simulator)
-        return try softwareKey().signature(for: data).derRepresentation
+        let key = try softwareKey()
 #else
-        return try secureEnclaveKey().signature(for: data).derRepresentation
+        let key = try secureEnclaveKey()
 #endif
+        return (try key.signature(for: data).derRepresentation, key.publicKey.x963Representation)
     }
     
     // MARK: - Secure Enclave (on-device)

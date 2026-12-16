@@ -74,6 +74,10 @@ func extractIPA(at path: String) throws -> String {
     let tempDir = FileManager.default.temporaryDirectory
         .appendingPathComponent("dsk-scan-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    var succeeded = false
+    defer {
+        if !succeeded { try? FileManager.default.removeItem(at: tempDir) }
+    }
 
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -92,6 +96,7 @@ func extractIPA(at path: String) throws -> String {
         throw CLIError.appBundleNotFound(path)
     }
 
+    succeeded = true
     return payloadDir.appendingPathComponent(appName).path
 }
 #else

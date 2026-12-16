@@ -665,6 +665,8 @@ DSK.shared.removeAllCountermeasures()
 
 For observers that outlive a single closure (e.g. an analytics or logging object), conform to `SecurityEventSink` instead of using the callback-based handlers:
 
+The callback handlers (`onStatusChange`, `onThreatDetected`, `onThreatEvent`) hold a single closure each: registering a second one replaces the first and logs a warning. When several modules need to observe the same monitor, give each its own `SecurityEventSink`.
+
 ```swift
 final class SecurityAuditLogger: SecurityEventSink {
     func threatDetected(_ event: ThreatEvent) {

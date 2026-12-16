@@ -218,20 +218,36 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     // MARK: - Handlers
     @discardableResult
     public func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
-        state.withLock { $0.onStatusChange = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onStatusChange = handler }
+            return s.onStatusChange != nil
+        }
+        if replaced { Self.logReplacedHandler("onStatusChange") }
         return self
     }
 
     @discardableResult
     public func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
-        state.withLock { $0.onThreatDetected = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onThreatDetected = handler }
+            return s.onThreatDetected != nil
+        }
+        if replaced { Self.logReplacedHandler("onThreatDetected") }
         return self
     }
 
     @discardableResult
     public func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
-        state.withLock { $0.onThreatEvent = handler }
+        let replaced = state.withLock { s -> Bool in
+            defer { s.onThreatEvent = handler }
+            return s.onThreatEvent != nil
+        }
+        if replaced { Self.logReplacedHandler("onThreatEvent") }
         return self
+    }
+
+    private static func logReplacedHandler(_ name: String) {
+        logger.warning("\(name) replaced an existing handler; use addEventSink to observe from more than one place")
     }
 
     // MARK: - Countermeasures
