@@ -148,11 +148,12 @@ public final class JailbreakDetector {
 
     private static func collectAntiDetectionToolEvidence() -> [String] {
         var found: [String] = []
+        let markers = jailbreakListOptions.antiDetectionToolMarkers
         let count = _dyld_image_count()
         for i in 0..<count {
             guard let rawName = _dyld_get_image_name(i) else { continue }
             let path = String(cString: rawName).lowercased()
-            for marker in jailbreakListOptions.antiDetectionToolMarkers where path.contains(marker) {
+            for marker in markers where path.contains(marker) {
                 found.append(Constants.antiDetectionTool(path))
             }
         }
@@ -296,11 +297,12 @@ public final class JailbreakDetector {
     }
 
     private static func checkAntiDetectionToolLoadedImages() -> Bool {
+        let markers = jailbreakListOptions.antiDetectionToolMarkers
         let count = _dyld_image_count()
         for i in 0..<count {
             guard let rawName = _dyld_get_image_name(i) else { continue }
             let path = String(cString: rawName).lowercased()
-            for marker in jailbreakListOptions.antiDetectionToolMarkers where path.contains(marker) {
+            for marker in markers where path.contains(marker) {
                 logger.warning(Constants.antiDetectionTweakLog)
                 return true
             }

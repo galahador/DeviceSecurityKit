@@ -74,7 +74,7 @@ public final class AttestationDetector {
         DCAppAttestService.shared.generateKey { keyId, error in
             if let error {
                 logger.warning("Key generation failed: \(SecurityLogger.redact(error.localizedDescription))")
-                recordFailure()
+                if !isTransient(error) { recordFailure() }
                 completion(.failure(.keyGenerationFailed(underlying: error)))
                 return
             }
@@ -87,7 +87,7 @@ public final class AttestationDetector {
             DCAppAttestService.shared.attestKey(keyId, clientDataHash: challengeHash) { attestation, error in
                 if let error {
                     logger.warning("Key attestation failed: \(SecurityLogger.redact(error.localizedDescription))")
-                    recordFailure()
+                    if !isTransient(error) { recordFailure() }
                     completion(.failure(.attestationFailed(underlying: error)))
                     return
                 }
@@ -144,6 +144,14 @@ public final class AttestationDetector {
     }
 
     // MARK: - Private
+
+    private static func isTransient(_ error: Error) -> Bool {
+#if os(iOS)
+        return (error as? DCError)?.code == .serverUnavailable
+#else
+        return false
+#endif
+    }
 
     private static func recordFailure() {
         updateState(attempted: true, failed: true)

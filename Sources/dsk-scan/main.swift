@@ -45,10 +45,16 @@ func parseArguments(_ arguments: [String]) -> ParseResult {
         switch arg {
         case "-h", "--help":
             return .help
-        case "--expected-certificate-hash":
-            options.expectedCertificateHash = args.next()
-        case "--expected-team-id":
-            options.expectedTeamID = args.next()
+        case "--expected-certificate-hash", "--expected-team-id":
+            guard let value = args.next(), !value.hasPrefix("-") else {
+                FileHandle.standardError.write("Missing value for \(arg)\n".data(using: .utf8)!)
+                return .error
+            }
+            if arg == "--expected-certificate-hash" {
+                options.expectedCertificateHash = value
+            } else {
+                options.expectedTeamID = value
+            }
         default:
             if options.inputPath == nil {
                 options.inputPath = arg
@@ -155,7 +161,7 @@ func runChecks(bundlePath: String, options: CLIOptions) -> [CheckResult] {
         results.append(CheckResult(
             name: "Signing certificate hash",
             passed: true,
-            detail: leafHash.map { "Current hash: \($0)" } ?? "Could not extract leaf certificate"
+            detail: "SKIPPED (no --expected-certificate-hash given). " + (leafHash.map { "Current hash: \($0)" } ?? "Could not extract leaf certificate")
         ))
     }
 
