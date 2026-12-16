@@ -238,9 +238,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     @discardableResult
     public func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
-        if case .threat(let t) = countermeasure.trigger, t.rawValue == "noThreat" {
-            return self
-        }
         state.withLock { $0.countermeasures.append(countermeasure) }
         return self
     }

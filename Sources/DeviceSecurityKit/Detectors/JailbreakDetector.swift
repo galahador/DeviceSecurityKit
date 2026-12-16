@@ -102,7 +102,7 @@ public final class JailbreakDetector {
     private static func collectFileEvidence() -> [String] {
         var found: [String] = []
         for path in filesystemPaths {
-            if FileManager.default.fileExists(atPath: path) || FileManager.default.isReadableFile(atPath: path) {
+            if FileManager.default.fileExists(atPath: path) {
                 found.append(Constants.suspiciousPath(path))
             }
         }
@@ -165,7 +165,7 @@ public final class JailbreakDetector {
         if let entries = try? FileManager.default.contentsOfDirectory(atPath: prebootPath) {
             for entry in entries {
                 let jbPath = Constants.prebootJailbreakPath(prebootPath, entry)
-                if FileManager.default.fileExists(atPath: jbPath) || FileManager.default.isReadableFile(atPath: jbPath) {
+                if FileManager.default.fileExists(atPath: jbPath) {
                     found.append(Constants.prebootPathEvidence(jbPath))
                 }
             }
@@ -192,10 +192,6 @@ public final class JailbreakDetector {
     private static func checkJailbreakFiles() -> Bool {
         for path in filesystemPaths {
             if FileManager.default.fileExists(atPath: path) {
-                return true
-            }
-            
-            if FileManager.default.isReadableFile(atPath: path) {
                 return true
             }
         }
@@ -296,8 +292,7 @@ public final class JailbreakDetector {
         }
         for entry in entries {
             let jbPath = Constants.prebootJailbreakPath(prebootPath, entry)
-            if FileManager.default.fileExists(atPath: jbPath)
-                || FileManager.default.isReadableFile(atPath: jbPath) {
+            if FileManager.default.fileExists(atPath: jbPath) {
                 return true
             }
         }
