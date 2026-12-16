@@ -324,9 +324,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         
         let result = gatherThreats()
+        let timedOut = stateQueue.sync { _lastDetectorDiagnostics.filter { $0.value.timedOut }.keys.sorted() }
         let pending = stateQueue.sync(flags: .barrier) { applyResult(result) }
         let events = firePending(pending, evidence: result.evidence)
-        fireEventSinks(result: result, statusChange: pending.statusChange, events: events)
+        fireEventSinks(result: result, statusChange: pending.statusChange, events: events, timedOut: timedOut)
         
         checkLock.lock()
         _lastCheckResult = result
@@ -720,7 +721,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         return historyEvents
     }
     
-    private func fireEventSinks(result: SecurityResult, statusChange: SecurityStatus?, events: [ThreatEvent]) {
+    private func fireEventSinks(result: SecurityResult, statusChange: SecurityStatus?, events: [ThreatEvent], timedOut: [String]) {
         let sinks = stateQueue.sync { _eventSinks.values.compactMap { $0.sink } }
         guard !sinks.isEmpty else { return }
         DispatchQueue.main.async {
@@ -729,6 +730,9 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             }
             for event in events {
                 for sink in sinks { sink.threatDetected(event) }
+            }
+            for detector in timedOut {
+                for sink in sinks { sink.detectorTimedOut(detector) }
             }
             for sink in sinks { sink.checkCompleted(result) }
         }

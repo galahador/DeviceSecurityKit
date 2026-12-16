@@ -16,6 +16,8 @@ private final class SpySink: SecurityEventSink, @unchecked Sendable {
     func threatDetected(_ event: ThreatEvent) { detectedEvents.append(event) }
     func statusChanged(to status: SecurityStatus) { statusChanges.append(status) }
     func checkCompleted(_ result: SecurityResult) { completedResults.append(result) }
+    var timedOutDetectors: [String] = []
+    func detectorTimedOut(_ detector: String) { timedOutDetectors.append(detector) }
 }
 
 private final class DefaultSink: SecurityEventSink, @unchecked Sendable {
@@ -35,6 +37,36 @@ final class SecurityEventSinkTests: XCTestCase {
         sink.statusChanged(to: .secure)
         sink.checkCompleted(SecurityResult.secure)
         XCTAssertTrue(sink.detectedEvents.isEmpty)
+    }
+
+    private struct SlowProvider: ScreenRecordingProvider {
+        func isScreenBeingRecorded() -> Bool {
+            Thread.sleep(forTimeInterval: 0.5)
+            return false
+        }
+    }
+
+    func testDetectorTimeout_isReportedToSinks() {
+        var config = DeviceSecurityConfiguration.disabled
+        config.screenRecordingCheckEnabled = true
+        config.detectorTimeout = 0.05
+        let monitor = SecurityMonitor(configuration: config)
+        monitor.screenRecordingProvider = SlowProvider()
+        let sink = SpySink()
+        monitor.addEventSink(sink)
+
+        let done = expectation(description: "check finished")
+        DispatchQueue.global().async {
+            monitor.performCheck()
+            DispatchQueue.main.async { done.fulfill() }
+        }
+        wait(for: [done], timeout: 5.0)
+
+        let flushed = expectation(description: "main queue flushed")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 1.0)
+
+        XCTAssertEqual(sink.timedOutDetectors, [SecurityThreat.screenRecording.rawValue])
     }
 
     // MARK: - Registration

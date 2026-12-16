@@ -218,6 +218,16 @@ public final class DSK: DSKClient, @unchecked Sendable {
         try await AttestationDetector.attest(challengeHash: challengeHash)
     }
     
+    @available(iOS 15.0, *)
+    public func attestKey(challengeHash: Data) async throws -> AttestationResult {
+        try await AttestationDetector.attestKey(challengeHash: challengeHash)
+    }
+    
+    @available(iOS 15.0, *)
+    public func generateAssertion(clientDataHash: Data) async throws -> AssertionResult {
+        try await AttestationDetector.generateAssertion(clientDataHash: clientDataHash)
+    }
+    
     // MARK: - AsyncStream
     @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
