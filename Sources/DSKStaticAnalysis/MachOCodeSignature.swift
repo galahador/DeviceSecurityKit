@@ -156,13 +156,45 @@ public enum MachOCodeSignature {
         
         guard let contentInfo = readDER(cms, at: &pos, expectTag: 0x30) else { return nil } // encapContentInfo
         pos = contentInfo.elementEnd
-        
-        guard let _ = readDER(cms, at: &pos, expectTag: 0xA0) else { return nil } // [0] IMPLICIT certificates
-        
-        let certStart = pos
-        guard let leafCert = readDER(cms, at: &pos, expectTag: 0x30) else { return nil }
-        
-        return cms.subdata(in: certStart..<leafCert.elementEnd)
+
+        guard let certificates = readDER(cms, at: &pos, expectTag: 0xA0) else { return nil }
+
+        var candidates: [(der: Data, subject: Data, issuer: Data)] = []
+        while pos < certificates.contentEnd {
+            let certStart = pos
+            guard let cert = readDER(cms, at: &pos, expectTag: 0x30) else { break }
+            pos = cert.elementEnd
+            let der = cms.subdata(in: certStart..<cert.elementEnd)
+            if let names = subjectAndIssuer(ofCertificate: der) {
+                candidates.append((der, names.subject, names.issuer))
+            }
+        }
+
+        let leaf = candidates.first { candidate in
+            !candidates.contains { $0.issuer == candidate.subject && $0.der != candidate.der }
+        } ?? candidates.first
+        return leaf?.der
+    }
+
+    static func subjectAndIssuer(ofCertificate der: Data) -> (subject: Data, issuer: Data)? {
+        var pos = 0
+        guard readDER(der, at: &pos, expectTag: 0x30) != nil,
+              readDER(der, at: &pos, expectTag: 0x30) != nil else { return nil }
+        if pos < der.count, der[pos] == 0xA0 {
+            guard let version = readDER(der, at: &pos, expectTag: 0xA0) else { return nil }
+            pos = version.elementEnd
+        }
+        guard readDER(der, at: &pos, expectTag: 0x02) != nil,
+              let algorithm = readDER(der, at: &pos, expectTag: 0x30) else { return nil }
+        pos = algorithm.elementEnd
+        let issuerStart = pos
+        guard let issuer = readDER(der, at: &pos, expectTag: 0x30) else { return nil }
+        pos = issuer.elementEnd
+        guard let validity = readDER(der, at: &pos, expectTag: 0x30) else { return nil }
+        pos = validity.elementEnd
+        let subjectStart = pos
+        guard let subject = readDER(der, at: &pos, expectTag: 0x30) else { return nil }
+        return (der.subdata(in: subjectStart..<subject.elementEnd), der.subdata(in: issuerStart..<issuer.elementEnd))
     }
     
     public static func leafCertificateSHA256Hex(executableData data: Data) -> String? {

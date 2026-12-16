@@ -61,6 +61,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private var _maxInterval: TimeInterval = 300.0
     private var _baseInterval: TimeInterval = 60.0
     private var _consecutiveCleanCycles: Int = 0
+    private var _lastCycleThreats: Set<SecurityThreat> = []
     
     public var monitoringInterval: TimeInterval {
         get { stateQueue.sync { _baseInterval } }
@@ -433,6 +434,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             isMonitoring = false
             _currentInterval = _baseInterval
             _consecutiveCleanCycles = 0
+            _lastCycleThreats = []
         }
         timerLock.lock()
         monitoringTimer?.cancel()
@@ -449,14 +451,18 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private func runChecks() {
         let result = executeCheckCycle()
         
-        let hasThreats = !result.threats.isEmpty
+        let threats = Set(result.threats)
+        let hasThreats = !threats.isEmpty
         let (interval, cycles) = stateQueue.sync(flags: .barrier) { () -> (TimeInterval, Int) in
-            if hasThreats {
+            let hasNewThreat = !threats.subtracting(_lastCycleThreats).isEmpty
+            let hasSevereThreat = threats.contains { $0.severity >= .high }
+            _lastCycleThreats = threats
+            if hasNewThreat || hasSevereThreat {
                 _consecutiveCleanCycles = 0
                 _currentInterval = _minInterval
             } else {
                 _consecutiveCleanCycles += 1
-                let backoff = _baseInterval * pow(2.0, Double(min(_consecutiveCleanCycles, 10)))
+                let backoff = _baseInterval * pow(2.0, Double(min(_consecutiveCleanCycles - 1, 10)))
                 _currentInterval = min(max(backoff, _minInterval), _maxInterval)
             }
             return (_currentInterval, _consecutiveCleanCycles)
