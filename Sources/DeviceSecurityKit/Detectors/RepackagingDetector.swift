@@ -12,6 +12,10 @@ public final class RepackagingDetector {
     
     private static let logger = SecurityLogger.security(subsystem: "RepackagingDetector")
     
+    private static let missingHashWarning: Void = {
+        logger.warning("Repackaging detection is enabled but no expectedCertificateHash is configured — the check is inactive")
+    }()
+
     private static let cachedLeafHash: String? = {
         extractLeafCertificateHashFromDisk()
     }()
@@ -32,7 +36,10 @@ public final class RepackagingDetector {
     // MARK: - Check: Leaf signing certificate hash must match expected value
     
     private static func checkCertificateMismatch(expected: String?) -> Bool {
-        guard let expected, !expected.isEmpty else { return false }
+        guard let expected, !expected.isEmpty else {
+            _ = missingHashWarning
+            return false
+        }
         
         guard let hash = cachedLeafHash else {
             logger.warning("Repackaging: could not extract signing certificate — assuming compromised")
