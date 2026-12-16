@@ -527,8 +527,15 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private struct DetectorEntry {
         let threat: SecurityThreat
         let enabled: Bool
-        let run: () -> Bool
-        let evidence: () -> [String]
+        let run: () -> [String]?
+    }
+
+    private static func flagged(_ detected: Bool, _ evidence: @autoclosure () -> [String]) -> [String]? {
+        detected ? evidence() : nil
+    }
+
+    private static func flagged(_ evidence: [String]) -> [String]? {
+        evidence.isEmpty ? nil : evidence
     }
     
     private func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
@@ -539,68 +546,47 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 #endif
         return [
             DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
-                          run: { JailbreakDetector.isJailbroken() },
-                          evidence: { JailbreakDetector.getDetectionDetails() }),
+                          run: { Self.flagged(JailbreakDetector.getDetectionDetails()) }),
             DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
-                          run: { DebuggerDetector.isDebuggerAttached() },
-                          evidence: { DebuggerDetector.getDetectionResults().filter { $0.value }.map { $0.key } }),
+                          run: { Self.flagged(DebuggerDetector.triggeredMethods()) }),
             DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
-                          run: { EmulatorDetector.isEmulator() },
-                          evidence: { EmulatorDetector.detectEmulator().detectionMethods }),
+                          run: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
-                          run: { ReverseEngineeringDetector.isReverseEngineered() },
-                          evidence: { ["reverseEngineeringToolDetected"] }),
+                          run: { Self.flagged(ReverseEngineeringDetector.isReverseEngineered(), ["reverseEngineeringToolDetected"]) }),
             DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
-                          run: { AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) },
-                          evidence: { ["integrityCheckFailed"] }),
+                          run: { Self.flagged(AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID), ["integrityCheckFailed"]) }),
             DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
-                          run: { provider?.isScreenBeingRecorded() ?? false },
-                          evidence: { ["screenBeingRecorded"] }),
+                          run: { Self.flagged(provider?.isScreenBeingRecorded() ?? false, ["screenBeingRecorded"]) }),
             DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
-                          run: { HookDetector.isFunctionHooked() },
-                          evidence: { HookDetector.collectEvidence() }),
+                          run: { Self.flagged(HookDetector.isFunctionHooked(), HookDetector.collectEvidence()) }),
             DetectorEntry(threat: .pinningBypassed, enabled: cfg.pinningBypassDetectionEnabled,
-                          run: { CertificatePinningDetector.isPinningBypassed() },
-                          evidence: { ["pinningBypassDetected"] }),
+                          run: { Self.flagged(CertificatePinningDetector.isPinningBypassed(), ["pinningBypassDetected"]) }),
             DetectorEntry(threat: .vpnDetected, enabled: cfg.vpnProxyDetectionEnabled,
-                          run: { VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs) },
-                          evidence: { ["vpnConnectionActive"] }),
+                          run: { Self.flagged(VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs), ["vpnConnectionActive"]) }),
             DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
-                          run: { VPNProxyDetector.isProxyActive() },
-                          evidence: { ["proxyConfigured"] }),
+                          run: { Self.flagged(VPNProxyDetector.isProxyActive(), ["proxyConfigured"]) }),
             DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
-                          run: { SwizzlingDetector.isSwizzled() },
-                          evidence: { ["methodSwizzlingDetected"] }),
+                          run: { Self.flagged(SwizzlingDetector.isSwizzled(), ["methodSwizzlingDetected"]) }),
             DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
-                          run: { FridaDetector.isFridaDetected(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) },
-                          evidence: { FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts) }),
+                          run: { Self.flagged(FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)) }),
             DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,
-                          run: { AttestationDetector.isAttestationFailed() },
-                          evidence: { ["attestationFailed"] }),
+                          run: { Self.flagged(AttestationDetector.isAttestationFailed(), ["attestationFailed"]) }),
             DetectorEntry(threat: .dskTampered, enabled: true,
-                          run: { DSKIntegrityChecker.isDSKCompromised() },
-                          evidence: { ["dskIntegrityCheckFailed"] }),
+                          run: { Self.flagged(DSKIntegrityChecker.isDSKCompromised(), ["dskIntegrityCheckFailed"]) }),
             DetectorEntry(threat: .repackaged, enabled: cfg.antiRepackagingEnabled,
-                          run: { RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash) },
-                          evidence: { ["signingCertificateMismatch"] }),
+                          run: { Self.flagged(RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash), ["signingCertificateMismatch"]) }),
             DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
-                          run: { ScreenshotDetector.wasScreenshotTaken() },
-                          evidence: { ["screenshotDetectedInWindow"] }),
+                          run: { Self.flagged(ScreenshotDetector.wasScreenshotTaken(), ["screenshotDetectedInWindow"]) }),
             DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
-                          run: { DylibInjectionDetector.isDylibInjected() },
-                          evidence: { DylibInjectionDetector.collectEvidence() }),
+                          run: { Self.flagged(DylibInjectionDetector.isDylibInjected(), DylibInjectionDetector.collectEvidence()) }),
             DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
-                          run: { MDMDetector.isManagedConfigurationPresent() },
-                          evidence: { MDMDetector.collectEvidence() }),
+                          run: { Self.flagged(MDMDetector.isManagedConfigurationPresent(), MDMDetector.collectEvidence()) }),
             DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
-                          run: { ClipboardMonitor.wasClipboardModifiedExternally() },
-                          evidence: { ClipboardMonitor.collectEvidence() }),
+                          run: { Self.flagged(ClipboardMonitor.wasClipboardModifiedExternally(), ClipboardMonitor.collectEvidence()) }),
             DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
-                          run: { ExternalDisplayDetector.isExternalDisplayConnected() },
-                          evidence: { ExternalDisplayDetector.collectEvidence() }),
+                          run: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
-                          run: { KeyboardExtensionMonitor.isThirdPartyKeyboardActive() },
-                          evidence: { KeyboardExtensionMonitor.collectEvidence() })
+                          run: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) })
         ]
     }
     
@@ -612,9 +598,9 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var diagnostics: [String: DetectorDiagnostic] = [:]
         
         for entry in detectorEntries(cfg, provider) where entry.enabled {
-            if runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) == true {
+            if let found = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
                 threats.append(entry.threat)
-                evidence[entry.threat] = entry.evidence()
+                evidence[entry.threat] = found
             }
         }
         

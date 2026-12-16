@@ -70,6 +70,10 @@ public final class FridaDetector {
             evidence.append("fridaGadgetDylibSignature")
         }
 
+        if checkGadgetArtifacts() {
+            evidence.append("fridaGadgetArtifact")
+        }
+
         for path in fridaServerArtifactPaths where FileManager.default.fileExists(atPath: path) {
             evidence.append("fridaServerFilesystemArtifact(\"\(path)\")")
         }

@@ -17,21 +17,12 @@ internal struct DSKIntegrityChecker {
     // MARK: - Public
 
     internal static func isDSKCompromised() -> Bool {
-        return checkCriticalIMPs() || checkSectionChecksums()
+        return checkCriticalIMPs() || checkSectionChecksums() || checkFunctionPrologues()
     }
 
-    private static func checkCriticalIMPs() -> Bool {
+    private static func criticalFunctionPointers() -> [UnsafeRawPointer] {
 #if !targetEnvironment(simulator)
-        let selfPtr = FunctionAddress.of(checkCriticalIMPs as () -> Bool)
-        var selfInfo = Dl_info()
-        guard dladdr(selfPtr, &selfInfo) != 0, let selfImage = selfInfo.dli_fname else {
-            logger.warning("DSK integrity: cannot resolve own image — assuming compromised")
-            return true
-        }
-        let dskImagePath = String(cString: selfImage)
-
-        // Resolve key detector entry points and verify they live in the same image as DSK
-        let criticalFunctions: [UnsafeRawPointer] = [
+        return [
             FunctionAddress.of(JailbreakDetector.isJailbroken as () -> Bool),
             FunctionAddress.of(DebuggerDetector.isDebuggerAttached as () -> Bool),
             FunctionAddress.of(FridaDetector.isFridaDetected as (Bool, [UInt16]?) -> Bool),
@@ -49,8 +40,22 @@ internal struct DSKIntegrityChecker {
             FunctionAddress.of(ScreenshotDetector.wasScreenshotTaken as () -> Bool),
             FunctionAddress.of(ProxyConfigurationChecker.isProxyConfigured as () -> Bool),
         ]
+#else
+        return []
+#endif
+    }
 
-        for funcPtr in criticalFunctions {
+    private static func checkCriticalIMPs() -> Bool {
+#if !targetEnvironment(simulator)
+        let selfPtr = FunctionAddress.of(checkCriticalIMPs as () -> Bool)
+        var selfInfo = Dl_info()
+        guard dladdr(selfPtr, &selfInfo) != 0, let selfImage = selfInfo.dli_fname else {
+            logger.warning("DSK integrity: cannot resolve own image — assuming compromised")
+            return true
+        }
+        let dskImagePath = String(cString: selfImage)
+
+        for funcPtr in criticalFunctionPointers() {
             var info = Dl_info()
             guard dladdr(funcPtr, &info) != 0, let fname = info.dli_fname else {
                 logger.warning("DSK integrity: cannot resolve image for critical function")
@@ -75,6 +80,7 @@ internal struct DSKIntegrityChecker {
     ]
 
     private static var _baselineChecksums: [String: UInt64] = [:]
+    private static var _baselinePrologues: [UInt64] = []
 
     internal static func captureBaseline() {
 #if !targetEnvironment(simulator)
@@ -84,7 +90,11 @@ internal struct DSKIntegrityChecker {
                 checksums[sectionKey(segment, section)] = checksum
             }
         }
-        checksumQueue.sync { _baselineChecksums = checksums }
+        let prologues = criticalFunctionPointers().map(prologueChecksum)
+        checksumQueue.sync {
+            _baselineChecksums = checksums
+            _baselinePrologues = prologues
+        }
 #endif
     }
 
@@ -111,6 +121,37 @@ internal struct DSKIntegrityChecker {
         return false
     }
 
+    private static func checkFunctionPrologues() -> Bool {
+#if !targetEnvironment(simulator)
+        let baseline = checksumQueue.sync { _baselinePrologues }
+        guard !baseline.isEmpty else { return false }
+
+        let current = criticalFunctionPointers().map(prologueChecksum)
+        if current != baseline {
+            logger.warning("DSK integrity: detector function body has been patched")
+            return true
+        }
+#endif
+        return false
+    }
+
+    private static let prologueLength = 64
+    private static let sampleWindowSize = 256
+    private static let sampleWindowCount = 32
+
+    private static func prologueChecksum(_ function: UnsafeRawPointer) -> UInt64 {
+        var hash = fnvOffsetBasis
+        fold(function, offset: 0, length: prologueLength, into: &hash)
+        return hash
+    }
+
+    private static func fold(_ base: UnsafeRawPointer, offset: Int, length: Int, into hash: inout UInt64) {
+        for i in offset..<(offset + length) {
+            hash ^= UInt64(base.load(fromByteOffset: i, as: UInt8.self))
+            hash = hash &* fnvPrime
+        }
+    }
+
     private static func sectionKey(_ segment: String, _ section: String) -> String {
         "\(segment),\(section)"
     }
@@ -135,21 +176,15 @@ internal struct DSKIntegrityChecker {
 
         let ptr = UnsafeRawPointer(sectionData)
         let totalSize = Int(size)
-        let windowSize = min(4096, totalSize)
-
         var hash: UInt64 = fnvOffsetBasis
 
-        // Head window
-        for i in 0..<windowSize {
-            hash ^= UInt64(ptr.load(fromByteOffset: i, as: UInt8.self))
-            hash = hash &* fnvPrime
-        }
-
-        // Tail window (skip if section is small enough that head already covered it)
-        let tailStart = max(windowSize, totalSize - windowSize)
-        for i in tailStart..<totalSize {
-            hash ^= UInt64(ptr.load(fromByteOffset: i, as: UInt8.self))
-            hash = hash &* fnvPrime
+        if totalSize <= sampleWindowSize * sampleWindowCount {
+            fold(ptr, offset: 0, length: totalSize, into: &hash)
+        } else {
+            for window in 0..<sampleWindowCount {
+                let start = (totalSize - sampleWindowSize) * window / (sampleWindowCount - 1)
+                fold(ptr, offset: start, length: sampleWindowSize, into: &hash)
+            }
         }
 
         return hash

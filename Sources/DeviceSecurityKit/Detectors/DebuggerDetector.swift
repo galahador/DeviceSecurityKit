@@ -100,8 +100,8 @@ public final class DebuggerDetector {
 #endif
     }
     
-    public static func isDebuggerAttached() -> Bool {
-        let detectionResults = [
+    private static func runAllChecks() -> [(String, Bool)] {
+        return [
             (Constants.methodSysctl, checkDebuggerWithSysctl()),
             (Constants.methodPtrace, checkDebuggerWithPtrace()),
             (Constants.methodParentProcess, checkDebuggerWithGetppid()),
@@ -111,6 +111,22 @@ public final class DebuggerDetector {
             (Constants.methodTextIntegrity, checkTextSegmentIntegrity()),
             (Constants.methodExceptionPorts, checkExceptionPorts())
         ]
+    }
+
+    public static func triggeredMethods() -> [String] {
+#if DEBUG
+        return []
+#else
+        let triggered = runAllChecks().compactMap { $0.1 ? $0.0 : nil }
+        if !triggered.isEmpty {
+            logger.warning(Constants.attachedVia(triggered.joined(separator: Constants.methodSeparator)))
+        }
+        return triggered
+#endif
+    }
+
+    public static func isDebuggerAttached() -> Bool {
+        let detectionResults = runAllChecks()
 
 #if DEBUG
         for (method, detected) in detectionResults {

@@ -162,6 +162,14 @@ public final class JailbreakDetector {
 
     private static func collectPrebootEvidence() -> [String] {
         var found: [String] = []
+        if let entries = try? FileManager.default.contentsOfDirectory(atPath: prebootPath) {
+            for entry in entries {
+                let jbPath = Constants.prebootJailbreakPath(prebootPath, entry)
+                if FileManager.default.fileExists(atPath: jbPath) || FileManager.default.isReadableFile(atPath: jbPath) {
+                    found.append(Constants.prebootPathEvidence(jbPath))
+                }
+            }
+        }
         for path in filesystemPaths {
             guard path.contains(Constants.prebootMarker) || path.contains(Constants.jailbreakRootMarker) else { continue }
             if FileManager.default.fileExists(atPath: path) {
