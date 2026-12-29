@@ -190,11 +190,16 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     // MARK: - Configuration
 
     public func configure(_ configuration: DeviceSecurityConfiguration) {
-        let shouldLoadPersisted = state.withLock { s -> Bool in
-            let wasEnabled = s.configuration.threatHistoryPersistenceEnabled
+        let (shouldLoadPersisted, previous, monitoring) = state.withLock { s -> (Bool, DeviceSecurityConfiguration, Bool) in
+            let previous = s.configuration
             s.configuration = configuration
-            return configuration.threatHistoryPersistenceEnabled && !wasEnabled && s.threatHistory.isEmpty
+            let load = configuration.threatHistoryPersistenceEnabled && !previous.threatHistoryPersistenceEnabled && s.threatHistory.isEmpty
+            return (load, previous, s.isMonitoring)
         }
+        checkLock.lock()
+        _lastCheckResult = nil
+        _lastCheckTime = nil
+        checkLock.unlock()
         if shouldLoadPersisted {
             let persisted = ThreatHistoryStore.shared.load()
             if !persisted.isEmpty {
@@ -206,9 +211,24 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
 
-        if state.withLock({ $0.isMonitoring }) {
+        if monitoring {
+            syncObservers(from: previous, to: configuration)
             timerQueue.async { [weak self] in self?.runChecks() }
         }
+    }
+
+    private func syncObservers(from previous: DeviceSecurityConfiguration?, to cfg: DeviceSecurityConfiguration) {
+        if cfg.screenshotDetectionEnabled { ScreenshotDetector.startObserving() }
+        else if previous?.screenshotDetectionEnabled == true { ScreenshotDetector.stopObserving() }
+
+        if cfg.clipboardMonitoringEnabled { ClipboardMonitor.startObserving() }
+        else if previous?.clipboardMonitoringEnabled == true { ClipboardMonitor.stopObserving() }
+
+        if cfg.externalDisplayDetectionEnabled { ExternalDisplayDetector.startObserving() }
+        else if previous?.externalDisplayDetectionEnabled == true { ExternalDisplayDetector.stopObserving() }
+
+        if cfg.keyboardExtensionDetectionEnabled { KeyboardExtensionMonitor.startObserving() }
+        else if previous?.keyboardExtensionDetectionEnabled == true { KeyboardExtensionMonitor.stopObserving() }
     }
 
     public func currentConfiguration() -> DeviceSecurityConfiguration {
@@ -420,21 +440,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
 #endif
 
-        if cfg.screenshotDetectionEnabled {
-            ScreenshotDetector.startObserving()
-        }
-
-        if cfg.clipboardMonitoringEnabled {
-            ClipboardMonitor.startObserving()
-        }
-
-        if cfg.externalDisplayDetectionEnabled {
-            ExternalDisplayDetector.startObserving()
-        }
-
-        if cfg.keyboardExtensionDetectionEnabled {
-            KeyboardExtensionMonitor.startObserving()
-        }
+        syncObservers(from: nil, to: cfg)
 
         timerQueue.async { [weak self] in
             guard let self else { return }

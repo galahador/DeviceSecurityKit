@@ -100,12 +100,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     // MARK: - Presets
     public static let `default` = DeviceSecurityConfiguration()
     
-    public static let jailbreakOnly = DeviceSecurityConfiguration(
-        jailbreakCheckEnabled: true,
-        debuggerCheckEnabled: false,
-        emulatorCheckEnabled: false,
-        reverseEngineeringCheckEnabled: false
-    )
+    public static let jailbreakOnly = disabled.withJailbreakCheck(true)
     
     public static let production = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: true,
@@ -224,7 +219,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withAppIntegrityCheck(_ enabled: Bool, expectedTeamID: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.appIntegrityCheckEnabled = enabled
-        config.expectedTeamID = expectedTeamID
+        if let expectedTeamID { config.expectedTeamID = expectedTeamID }
         return config
     }
     
@@ -264,7 +259,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
                                          expectedCertificateHash: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.antiRepackagingEnabled = enabled
-        config.expectedCertificateHash = expectedCertificateHash
+        if let expectedCertificateHash { config.expectedCertificateHash = expectedCertificateHash }
         return config
     }
     
