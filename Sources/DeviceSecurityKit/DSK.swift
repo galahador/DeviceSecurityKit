@@ -32,19 +32,19 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func monitoringInterval(_ interval: TimeInterval) -> Self {
+    func monitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.monitoringInterval = interval
         return self
     }
     
     @discardableResult
-    public func minMonitoringInterval(_ interval: TimeInterval) -> Self {
+    func minMonitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.minMonitoringInterval = interval
         return self
     }
     
     @discardableResult
-    public func maxMonitoringInterval(_ interval: TimeInterval) -> Self {
+    func maxMonitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.maxMonitoringInterval = interval
         return self
     }
@@ -54,7 +54,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func screenRecordingProvider(_ provider: ScreenRecordingProvider) -> Self {
+    func screenRecordingProvider(_ provider: ScreenRecordingProvider) -> Self {
         monitor.screenRecordingProvider = provider
         return self
     }
@@ -62,38 +62,38 @@ public final class DSK: DSKClient, @unchecked Sendable {
     // MARK: - Handlers
     
     @discardableResult
-    public func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
+    func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
         monitor.onStatusChange(handler)
         return self
     }
     
     @discardableResult
-    public func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
+    func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
         monitor.onThreatDetected(handler)
         return self
     }
     
     @discardableResult
-    public func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
+    func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
         monitor.onThreatEvent(handler)
         return self
     }
     
     @discardableResult
-    public func threatCallbackThrottleInterval(_ interval: TimeInterval) -> Self {
+    func threatCallbackThrottleInterval(_ interval: TimeInterval) -> Self {
         monitor.threatCallbackThrottleInterval = interval
         return self
     }
     
     @discardableResult
-    public func checkCoalescingWindow(_ window: TimeInterval) -> Self {
+    func checkCoalescingWindow(_ window: TimeInterval) -> Self {
         monitor.checkCoalescingWindow = window
         return self
     }
     
     // MARK: - Countermeasures
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         for threat: SecurityThreat,
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
@@ -103,7 +103,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         forMinimumSeverity severity: ThreatSeverity,
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
@@ -113,7 +113,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
     ) -> Self {
@@ -122,7 +122,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
+    func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
         monitor.addCountermeasure(countermeasure)
         return self
     }
@@ -140,7 +140,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     // MARK: - Event Sinks
     
     @discardableResult
-    public func addEventSink(_ sink: any SecurityEventSink) -> Self {
+    func addEventSink(_ sink: any SecurityEventSink) -> Self {
         monitor.addEventSink(sink)
         return self
     }
@@ -188,7 +188,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func threatHistoryMaxSize(_ size: Int) -> Self {
+    func threatHistoryMaxSize(_ size: Int) -> Self {
         monitor.threatHistoryMaxSize = size
         return self
     }
