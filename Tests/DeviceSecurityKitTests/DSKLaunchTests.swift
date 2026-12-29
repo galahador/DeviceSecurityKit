@@ -12,6 +12,10 @@ private final class RecordingProvider: ScreenRecordingProvider, @unchecked Senda
     func isScreenBeingRecorded() -> Bool { true }
 }
 
+private final class InlineSink: SecurityEventSink, @unchecked Sendable {
+    func threatDetected(_ event: ThreatEvent) {}
+}
+
 final class DSKLaunchTests: XCTestCase {
 
     override func tearDown() {
@@ -71,6 +75,21 @@ final class DSKLaunchTests: XCTestCase {
 
         DSK.shared.performCheck()
         wait(for: [detected], timeout: 2)
+    }
+
+    func testApply_retainsEventSinksUntilRemoved() {
+        weak var weakSink: InlineSink?
+        autoreleasepool {
+            var setup = DSKSetup()
+            setup.configuration = .disabled
+            setup.eventSinks = [InlineSink()]
+            setup.autoStart = false
+            weakSink = setup.eventSinks.first as? InlineSink
+            DSK.shared.apply(setup)
+        }
+        XCTAssertNotNil(weakSink)
+        DSK.shared.removeAllEventSinks()
+        XCTAssertNil(weakSink)
     }
 
     func testRiskAssessment_forGivenResult_doesNotRunCheck() {

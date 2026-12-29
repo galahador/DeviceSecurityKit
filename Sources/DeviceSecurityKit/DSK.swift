@@ -148,11 +148,13 @@ public final class DSK: DSKClient, @unchecked Sendable {
     @discardableResult
     public func removeEventSink(_ sink: any SecurityEventSink) -> Self {
         monitor.removeEventSink(sink)
+        releaseSink(sink)
         return self
     }
     
     public func removeAllEventSinks() {
         monitor.removeAllEventSinks()
+        releaseSink(nil)
     }
     
     // MARK: - Lifecycle

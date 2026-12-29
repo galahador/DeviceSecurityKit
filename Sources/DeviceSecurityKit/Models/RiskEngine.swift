@@ -81,8 +81,9 @@ public enum RiskEngine {
         }
 
         let combined = 1 - contributions.values.reduce(1.0) { $0 * (1 - $1) }
+        let scored = Set(contributions.keys)
         let correlations = rules
-            .filter { $0.threats.isSubset(of: Set(contributions.keys)) }
+            .filter { $0.threats.isSubset(of: scored) }
             .map { RiskAssessment.Correlation(name: $0.name, threats: $0.threats, bonus: $0.bonus) }
         let bonus = correlations.reduce(0) { $0 + $1.bonus }
 

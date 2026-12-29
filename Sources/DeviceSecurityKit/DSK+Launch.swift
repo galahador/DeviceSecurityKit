@@ -77,6 +77,7 @@ extension DSK {
     private struct LaunchState {
         var hasLaunched = false
         var riskContext: RiskContext = .standard
+        var retainedSinks: [ObjectIdentifier: any SecurityEventSink] = [:]
     }
 
     private static let launchState = LockedState(LaunchState())
@@ -125,6 +126,18 @@ extension DSK {
 
     // MARK: - Internal
 
+    internal func retainSinks(_ sinks: [any SecurityEventSink]) {
+        Self.launchState.withLock { s in
+            for sink in sinks { s.retainedSinks[ObjectIdentifier(sink)] = sink }
+        }
+    }
+
+    internal func releaseSink(_ sink: (any SecurityEventSink)?) {
+        Self.launchState.withLock { s in
+            if let sink { s.retainedSinks.removeValue(forKey: ObjectIdentifier(sink)) } else { s.retainedSinks.removeAll() }
+        }
+    }
+
     @discardableResult
     internal func apply(_ setup: DSKSetup) -> Self {
         var configuration = setup.configuration
@@ -144,6 +157,7 @@ extension DSK {
         if let handler = setup.onThreatDetected { onThreatDetected(handler) }
         if let handler = setup.onThreatEvent { onThreatEvent(handler) }
         setup.countermeasures.forEach { addCountermeasure($0) }
+        retainSinks(setup.eventSinks)
         setup.eventSinks.forEach { addEventSink($0) }
 
         if let updates = setup.signatureUpdates { startSignatureUpdates(updates) }

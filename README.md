@@ -53,6 +53,7 @@
 | 🌍 Localization | All user-facing strings (threat/status/severity descriptions, reports) ship via a String Catalog and adapt to the device's locale |
 | 🎚️ Risk Engine | Dynamic risk scoring with threat correlation and context-aware sensitivity (`RiskEngine`, `RiskContext`) |
 | 🧪 False Positive Management | Per-threat confidence scores, evidence weighting and suspicious vs. confirmed verdicts (`ConfidencePolicy`) |
+| 🔒 Privacy Mode | Control what evidence leaves the device, redact sensitive values and set history retention (`PrivacyPolicy`) |
 | 🪪 Hardware-Backed Device Identity | Binds the app installation, App Attest key and Secure Enclave key together (`DeviceIdentity`) |
 | 🔏 Signed Reports | Tamper-evident `SignedSecurityReport` with Secure Enclave-backed ECDSA signing — backends can verify reports weren't forged or replayed client-side |
 
@@ -138,6 +139,8 @@ func application(_ application: UIApplication,
         }
         $0.eventSinks = [SecurityAuditLogger()]
 
+        $0.privacy = PrivacyPolicy(evidence: .redacted, historyRetention: 7 * 24 * 60 * 60)
+
         $0.riskContext = RiskContext(sensitivity: .elevated,
                                      ignoredThreats: [.mdmDetected],
                                      confidencePolicy: ConfidencePolicy(minimumConfidence: 0.3))
@@ -183,6 +186,7 @@ Only set what you need — every option is optional and unset options keep their
 | `onStatusChange` / `onThreatDetected` / `onThreatEvent` | none | Callbacks (one closure each; use `eventSinks` for several observers) |
 | `countermeasure(...)` / `countermeasures` | none | Automatic responses to threats |
 | `eventSinks` | none | `SecurityEventSink` observers |
+| `privacy` | `.standard` | Evidence disclosure, device-identity inclusion and history retention (overrides `configuration.privacy`) |
 | `riskContext` | `.standard` | Sensitivity, ignored threats and confidence policy for risk scoring |
 | `signatureUpdates` | none | Signed remote updates to detection lists, fetched in the background |
 | `backgroundTaskIdentifier` | none | Registers and schedules `BGAppRefreshTask` checks |
@@ -237,6 +241,34 @@ result.suspiciousThreats(policy: ConfidencePolicy(confirmedThreshold: 0.9))
 ```
 
 `ConfidencePolicy.confirmedThreshold` (default 0.8) separates the two verdicts; `minimumConfidence` drops weak detections entirely.
+
+### Privacy Mode
+
+`PrivacyPolicy` controls what leaves the detection layer. Set it with `$0.privacy` in `launch` (or `configuration.withPrivacy(_:)`).
+
+```swift
+DSK.shared.launch {
+    $0.privacy = PrivacyPolicy(
+        evidence: .redacted,
+        includeDeviceIdentity: false,
+        historyRetention: 24 * 60 * 60
+    )
+}
+// or the preset:
+$0.privacy = .strict
+```
+
+| Option | Values | Effect |
+|--------|--------|--------|
+| `evidence` | `.full` (default) | Evidence strings are passed through unchanged |
+| | `.redacted` | Values (paths, env vars, library names) are replaced by short hashes: `suspiciousPath(<h:3fa9c1d2>)`. The kind of signal is kept and the same value always hashes the same, so a backend can still correlate known indicators |
+| | `.omitted` | No evidence at all, only which threats were found |
+| `includeDeviceIdentity` | `true` (default) | `signedBoundReport` embeds the install/Secure Enclave binding; `false` omits it |
+| `historyRetention` | `nil` (default) or seconds | Threat events older than this are dropped from memory and from the persisted Keychain copy |
+
+The policy applies to everything DSK hands out or stores: threat history, `onThreatEvent`, event sinks (`threatDetected`, `checkCompleted`), `threatEvents`, persisted history, `signedCheck()`, `signedBoundReport()` and `generateReport(privacy:)`. `performCheck()` still returns the raw result so your own decisions are unaffected. Tightening the policy at runtime also re-redacts and re-prunes existing history.
+
+Redacted hashes are short and unsalted, meant for correlation, not for protecting guessable values such as well-known jailbreak paths. Retention uses the device clock.
 
 ### Hardware-Backed Device Identity
 
