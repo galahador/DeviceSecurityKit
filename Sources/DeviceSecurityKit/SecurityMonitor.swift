@@ -72,6 +72,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     private let state: LockedState<State>
+    private let runningDetectors = LockedState<Set<String>>([])
     private let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
 
     // MARK: - Public Properties
@@ -197,6 +198,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             return (load, previous, s.isMonitoring)
         }
         checkLock.lock()
+        _cacheEpoch += 1
         _lastCheckResult = nil
         _lastCheckTime = nil
         checkLock.unlock()
@@ -316,6 +318,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private var _lastCheckResult: SecurityResult?
     private var _lastCheckTime: Date?
     private var _checkCoalescingWindow: TimeInterval = 0.5
+    private var _cacheEpoch = 0
 
     public var checkCoalescingWindow: TimeInterval {
         get { checkLock.lock(); defer { checkLock.unlock() }; return _checkCoalescingWindow }
@@ -342,6 +345,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             return cached
         }
         var ownGroup: DispatchGroup?
+        let epoch = _cacheEpoch
         if let inFlight = _inFlightCheckGroup {
             if Thread.isMainThread {
                 if let cached = _lastCheckResult {
@@ -371,8 +375,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         fire(outcome, result: result, timedOut: timedOut)
 
         checkLock.lock()
-        _lastCheckResult = result
-        _lastCheckTime = Date()
+        if epoch == _cacheEpoch {
+            _lastCheckResult = result
+            _lastCheckTime = Date()
+        }
         if ownGroup != nil { _inFlightCheckGroup = nil }
         checkLock.unlock()
 
@@ -528,11 +534,18 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             diagnostics[name] = DetectorDiagnostic(duration: Date().timeIntervalSince(start), timedOut: false)
             return value
         }
+        let alreadyRunning = runningDetectors.withLock { !$0.insert(name).inserted }
+        if alreadyRunning {
+            diagnostics[name] = DetectorDiagnostic(duration: 0, timedOut: true)
+            Self.logger.warning("Detector \(name) skipped, previous run still in progress")
+            return nil
+        }
         var result: T?
         let group = DispatchGroup()
         group.enter()
-        Self.detectorQueue.async {
+        Self.detectorQueue.async { [runningDetectors] in
             result = body()
+            runningDetectors.withLock { _ = $0.remove(name) }
             group.leave()
         }
         let status = group.wait(timeout: .now() + timeout)
