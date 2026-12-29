@@ -124,6 +124,27 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         dylibInjectionDetectionEnabled: true
     )
     
+    public static let staging = production
+        .withAttestationCheck(false)
+        .withAntiRepackagingCheck(false)
+        .withThreatHistoryPersistence(true)
+    
+    public static let all = DeviceSecurityConfiguration(
+        attestationCheckEnabled: true,
+        attestationPersistenceEnabled: true,
+        antiRepackagingEnabled: true,
+        screenshotDetectionEnabled: true,
+        threatHistoryPersistenceEnabled: true,
+        mdmDetectionEnabled: true,
+        clipboardMonitoringEnabled: true,
+        externalDisplayDetectionEnabled: true,
+        keyboardExtensionDetectionEnabled: true
+    )
+    
+    public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
+        build(.disabled)
+    }
+    
     public static let minimal = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: true,
         debuggerCheckEnabled: true,

@@ -68,9 +68,10 @@ final class JailbreakDetectorTests: XCTestCase {
         XCTAssertTrue(options.suspiciousPaths.contains("/var/containers/Bundle/Application/.TrollStorePersistenceHelper"))
     }
 
-    func testJailbreakListOptions_includesTrollStoreURLScheme() {
+    func testJailbreakListOptions_excludesStockIOSEntries() {
         let options = JailbreakListOptions()
-        XCTAssertTrue(options.urlSchemes.contains("apple-magnifier://"))
+        XCTAssertFalse(options.urlSchemes.contains("apple-magnifier://"))
+        XCTAssertFalse(options.suspiciousPaths.contains("/Library/LaunchDaemons"))
     }
 
     // MARK: - Anti-Detection Tool Lists
