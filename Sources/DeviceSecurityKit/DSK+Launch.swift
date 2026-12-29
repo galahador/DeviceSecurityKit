@@ -33,6 +33,10 @@ public struct DSKSetup {
     public var threatHistoryMaxSize: Int?
     public var screenRecordingProvider: ScreenRecordingProvider?
     public var privacy: PrivacyPolicy?
+    public var logger: SecurityLoggerConfiguration?
+    public var screenshotDetectionWindow: TimeInterval?
+    public var clipboardDetectionWindow: TimeInterval?
+    public var keyboardDetectionWindow: TimeInterval?
     public var riskContext: RiskContext = .standard
     public var onStatusChange: ((SecurityStatus) -> Void)?
     public var onThreatDetected: ((SecurityThreat) -> Void)?
@@ -140,6 +144,11 @@ extension DSK {
 
     @discardableResult
     internal func apply(_ setup: DSKSetup) -> Self {
+        if let logger = setup.logger { SecurityLoggerManager.shared.configure(logger) }
+        if let window = setup.screenshotDetectionWindow { ScreenshotDetector.detectionWindowSeconds = window }
+        if let window = setup.clipboardDetectionWindow { ClipboardMonitor.detectionWindowSeconds = window }
+        if let window = setup.keyboardDetectionWindow { KeyboardExtensionMonitor.detectionWindowSeconds = window }
+
         var configuration = setup.configuration
         if let privacy = setup.privacy { configuration.privacy = privacy }
         configure(configuration)

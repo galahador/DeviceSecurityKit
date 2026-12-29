@@ -96,7 +96,7 @@ dependencies: [
 <summary><h2>⚡ Quick Start</h2></summary>
 ## 
 
-Everything is configured in **one place**: `DSK.shared.launch { ... }`. Call it once, as early as possible.
+Everything is configured in **one place**: `DSK.shared.launch { ... }`, implemented in `DSK+Launch.swift` (the `DSKSetup` struct holds every option). Call it once, as early as possible; after that, use `DSK.shared` for all runtime access.
 
 ### 1. Info.plist (only if you use these features)
 
@@ -187,6 +187,8 @@ Only set what you need — every option is optional and unset options keep their
 | `countermeasure(...)` / `countermeasures` | none | Automatic responses to threats |
 | `eventSinks` | none | `SecurityEventSink` observers |
 | `privacy` | `.standard` | Evidence disclosure, device-identity inclusion and history retention (overrides `configuration.privacy`) |
+| `logger` | `SecurityLoggerConfiguration.default` | Log level, console/system output and custom log handler |
+| `screenshotDetectionWindow` / `clipboardDetectionWindow` / `keyboardDetectionWindow` | 10 s | How long a screenshot, clipboard change or third-party keyboard stays flagged |
 | `riskContext` | `.standard` | Sensitivity, ignored threats and confidence policy for risk scoring |
 | `signatureUpdates` | none | Signed remote updates to detection lists, fetched in the background |
 | `backgroundTaskIdentifier` | none | Registers and schedules `BGAppRefreshTask` checks |
