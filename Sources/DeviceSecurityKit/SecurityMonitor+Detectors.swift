@@ -53,7 +53,7 @@ extension SecurityMonitor {
             DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
                           check: { Self.flagged(VPNProxyDetector.isProxyActive(), ["proxyConfigured"]) }),
             DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
-                          check: { Self.flagged(SwizzlingDetector.isSwizzled(), ["methodSwizzlingDetected"]) }),
+                          check: { Self.flagged((SwizzlingDetector.isSwizzled() ? ["methodSwizzlingDetected"] : []) + SensitiveMethodDetector.collectEvidence(cfg.sensitiveMethods)) }),
             DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
                           check: { Self.flagged(FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)) }),
             DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,

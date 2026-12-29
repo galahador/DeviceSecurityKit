@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - A warning is logged once at start when `LSApplicationQueriesSchemes` lists no jailbreak URL scheme.
 - `debuggerDenyAttachEnabled` / `withDebuggerDenyAttach(_:)`: `PT_DENY_ATTACH` hardening is now an explicit option and **off by default**. Before, it ran whenever the debugger check was on, and the `ptrace` check applied it again on every cycle. The `ptrace` check now runs only when the option is on.
 - Hardware breakpoint and watchpoint detection: the debug registers of every thread are read on arm64 devices (Release builds only). New debugger evidence names: `hardwareBreakpoint`, `hardwareWatchpoint`.
+- `SensitiveMethod` and `withSensitiveMethods(_:)`: name Objective-C methods that must keep their original implementation (class, selector, instance or class method, optional `allowedImages`). A method whose implementation lives outside system images, the app binary and your allowed images, or in unresolvable memory, is reported as `sensitiveMethodHooked(...)` under the method-swizzling threat.
+- DSK's own integrity check covers about 30 entry points (before about 16), including the functions the monitor actually calls, the scoring and decision engines and the new signals, and now looks for an inline-hook trampoline (`ldr x16/x17, <literal>; br x16/x17`) at the start of each one on arm64 devices.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed

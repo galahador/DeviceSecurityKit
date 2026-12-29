@@ -1051,6 +1051,22 @@ case .block: showBlockedScreen(decision.reasons)
 `withInstallSourceCheck(true)` reports `untrustedInstall` for anything but App Store and TestFlight. Development builds and TrollStore installs are included, so keep it off in debug configurations. An App Store app that has lost its receipt can also be reported.
 `withLockdownModeDetection(true)` reports `lockdownMode`, and `withClockRollbackDetection(true)` reports a wall clock that moved backwards or jumped compared with the device's monotonic clock, with 2 minutes of tolerance. Both are informational and off by default.
 
+### Sensitive methods
+
+```swift
+.withSensitiveMethods([
+    SensitiveMethod(className: "MyApp.PaymentService", selector: "authorize:"),
+    SensitiveMethod(className: "MyApp.Session", selector: "sharedToken", isClassMethod: true),
+    SensitiveMethod(className: "MyApp.Analytics", selector: "track:", allowedImages: ["FirebaseAnalytics"])
+])
+```
+
+Each listed method's implementation must live in a system image, your app binary or an `allowedImages` entry (matched by path substring). Otherwise, or if it sits in memory that belongs to no image, the method counts as hooked and the method-swizzling threat reports `sensitiveMethodHooked("-Class.selector")`. Use `allowedImages` for SDKs that swizzle on purpose. Classes and selectors that do not exist are ignored. Pure-Swift methods that are not `@objc` are not covered. Hooks that place code inside a trusted image are not seen.
+
+### Protecting DSK itself
+
+On devices, DSK checks that its own detection, scoring and decision functions still resolve to its own image, that their first bytes have not changed since launch, that its code sections still match their launch checksums, and that none of them starts with an inline-hook trampoline. A failure reports `dskTampered`. This raises the cost of patching DSK. It does not stop an attacker who patches the integrity check itself or who hooks before DSK starts, so always pair it with server-side checks.
+
 ### Debugger checks
 
 The debugger threat combines these checks, each reported by name in the evidence: `sysctl` (P_TRACED flag), `parentProcess`, `environment`, `timing`, `breakpoint` (software `brk` instructions in DSK's own check functions), `hardwareBreakpoint` and `hardwareWatchpoint` (enabled ARM debug registers on any thread, arm64 devices only), `exceptionPorts` (a new exception handler appeared) and `ptrace`.

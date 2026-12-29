@@ -68,3 +68,78 @@ final class InjectionTests: XCTestCase {
         XCTAssertTrue(SecurityMonitor(configuration: config, detectors: [detector]).performCheck().threats.isEmpty)
     }
 }
+
+final class SelfProtectionTests: XCTestCase {
+
+    func testTrampolineSignature_detectsLoadThenBranchOnX16AndX17() {
+        XCTAssertTrue(DSKIntegrityChecker.hasTrampolineSignature([0x5800_0050, 0xD61F_0200, 0, 0]))
+        XCTAssertTrue(DSKIntegrityChecker.hasTrampolineSignature([0xD503_201F, 0x5800_0051, 0xD61F_0220, 0]))
+    }
+
+    func testTrampolineSignature_ignoresOrdinaryPrologue() {
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([0xA9BF_7BFD, 0x9100_03FD, 0xD503_201F, 0xD65F_03C0]))
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([0x5800_0050, 0xD61F_0220, 0, 0]))
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([]))
+    }
+
+    func testCriticalFunctions_allResolveAndNoneStartWithTrampoline() {
+        let pointers = DSKIntegrityChecker.allCriticalFunctionPointers()
+        XCTAssertGreaterThan(pointers.count, 25)
+        for pointer in pointers {
+            var info = Dl_info()
+            XCTAssertNotEqual(dladdr(pointer, &info), 0)
+            let words = (0..<4).map { pointer.load(fromByteOffset: $0 * 4, as: UInt32.self) }
+            XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature(words))
+        }
+    }
+}
+
+final class SensitiveMethodTests: XCTestCase {
+
+    @objc(DSKSensitiveProbe) private final class Probe: NSObject {
+        @objc func secret() -> Bool { true }
+        @objc class func classSecret() -> Bool { true }
+    }
+
+    func testIsHooked_unresolvedImageIsHooked() {
+        XCTAssertTrue(SensitiveMethodDetector.isHooked(imagePath: nil, appExecutable: "/app", allowedImages: []))
+    }
+
+    func testIsHooked_systemAndAppImagesAreTrusted() {
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/usr/lib/libobjc.A.dylib", appExecutable: "/app", allowedImages: []))
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/app", appExecutable: "/app", allowedImages: []))
+    }
+
+    func testIsHooked_foreignImageNeedsAllowlist() {
+        XCTAssertTrue(SensitiveMethodDetector.isHooked(imagePath: "/var/jb/tweak.dylib", appExecutable: "/app", allowedImages: []))
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/var/jb/tweak.dylib", appExecutable: "/app", allowedImages: ["tweak.dylib"]))
+    }
+
+    func testCollectEvidence_systemMethodIsClean() {
+        let methods = [SensitiveMethod(className: "NSString", selector: "uppercaseString")]
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(methods).isEmpty)
+    }
+
+    func testCollectEvidence_methodFromUnlistedImageIsReportedUntilAllowed() {
+        let strict = [SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret"),
+                      SensitiveMethod(className: "DSKSensitiveProbe", selector: "classSecret", isClassMethod: true)]
+        XCTAssertEqual(SensitiveMethodDetector.collectEvidence(strict).count, 2)
+        let image = Bundle(for: Self.self).executablePath.map { ($0 as NSString).lastPathComponent } ?? "xctest"
+        let allowed = strict.map { SensitiveMethod(className: $0.className, selector: $0.selector, isClassMethod: $0.isClassMethod, allowedImages: [image]) }
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(allowed).isEmpty)
+    }
+
+    func testCollectEvidence_unknownClassOrSelectorIsIgnored() {
+        let methods = [SensitiveMethod(className: "NoSuchClassAnywhere", selector: "x"),
+                       SensitiveMethod(className: "NSString", selector: "noSuchSelector")]
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(methods).isEmpty)
+    }
+
+    func testMonitorReportsSensitiveMethodAsSwizzling() {
+        let config = DeviceSecurityConfiguration.disabled
+            .withSwizzlingDetection(true)
+            .withSensitiveMethods([SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret")])
+        let result = SecurityMonitor(configuration: config).performCheck()
+        XCTAssertTrue(result.evidence(for: .methodSwizzling).contains { $0.hasPrefix("sensitiveMethodHooked") })
+    }
+}
