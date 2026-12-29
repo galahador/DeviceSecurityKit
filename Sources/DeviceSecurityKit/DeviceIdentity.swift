@@ -157,7 +157,11 @@ public final class DeviceIdentity: @unchecked Sendable {
         return DeviceIdentityBinding(installID: id, secureEnclavePublicKey: key, isHardwareBacked: hardwareBacked)
     }
 
-    public func sign(_ result: SecurityResult, nonce: String = UUID().uuidString) throws -> SignedSecurityReport {
+    public func sign(_ result: SecurityResult, nonce: String = UUID().uuidString, privacy: PrivacyPolicy = .standard) throws -> SignedSecurityReport {
+        let result = result.applying(privacy)
+        guard privacy.includeDeviceIdentity else {
+            return try DSKReportSigner.shared.sign(result, nonce: nonce)
+        }
         let binding = try binding()
         let report = try DSKReportSigner.shared.sign(result, nonce: nonce, identity: binding)
         guard report.publicKey == binding.secureEnclavePublicKey else { throw DeviceIdentityError.bindingChanged }

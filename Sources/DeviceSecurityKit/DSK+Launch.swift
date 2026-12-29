@@ -32,6 +32,7 @@ public struct DSKSetup {
     public var checkCoalescingWindow: TimeInterval?
     public var threatHistoryMaxSize: Int?
     public var screenRecordingProvider: ScreenRecordingProvider?
+    public var privacy: PrivacyPolicy?
     public var riskContext: RiskContext = .standard
     public var onStatusChange: ((SecurityStatus) -> Void)?
     public var onThreatDetected: ((SecurityThreat) -> Void)?
@@ -126,7 +127,9 @@ extension DSK {
 
     @discardableResult
     internal func apply(_ setup: DSKSetup) -> Self {
-        configure(setup.configuration)
+        var configuration = setup.configuration
+        if let privacy = setup.privacy { configuration.privacy = privacy }
+        configure(configuration)
         riskContext(setup.riskContext)
 
         if let value = setup.monitoringInterval { monitoringInterval(value) }

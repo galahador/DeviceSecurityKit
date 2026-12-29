@@ -49,6 +49,25 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             self.configuration = configuration
         }
 
+        mutating func pruneExpiredHistory(now: Date = Date()) -> Bool {
+            guard let retention = configuration.privacy.historyRetention else { return false }
+            let before = threatHistory.count
+            threatHistory.removeAll { now.timeIntervalSince($0.detectedAt) > max(retention, 0) }
+            return threatHistory.count != before
+        }
+
+        mutating func enforcePrivacyOnHistory(now: Date = Date()) -> Bool {
+            var changed = pruneExpiredHistory(now: now)
+            let policy = configuration.privacy
+            guard policy.evidence != .full else { return changed }
+            let redacted = threatHistory.map { $0.applying(policy) }
+            if redacted != threatHistory {
+                threatHistory = redacted
+                changed = true
+            }
+            return changed
+        }
+
         mutating func trimHistory() {
             if threatHistory.count > threatHistoryMaxSize {
                 threatHistory.removeFirst(threatHistory.count - threatHistoryMaxSize)
@@ -69,6 +88,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var threatContinuations: [AsyncStream<ThreatEvent>.Continuation] = []
         var statusContinuations: [AsyncStream<SecurityStatus>.Continuation] = []
         var persist = false
+        var sinkResult = SecurityResult()
     }
 
     private let state: LockedState<State>
@@ -120,7 +140,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     public var threatHistory: [ThreatEvent] {
-        state.withLock { $0.threatHistory }
+        state.withLock { s in
+            guard let retention = s.configuration.privacy.historyRetention else { return s.threatHistory }
+            let now = Date()
+            return s.threatHistory.filter { now.timeIntervalSince($0.detectedAt) <= max(retention, 0) }
+        }
     }
 
     public var threatHistoryMaxSize: Int {
@@ -180,8 +204,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             initial.threatHistory = ThreatHistoryStore.shared.load()
             initial.trimHistory()
         }
+        let pruned = initial.enforcePrivacyOnHistory()
         state = LockedState(initial)
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
+        if pruned && configuration.threatHistoryPersistenceEnabled { schedulePersist() }
     }
 
     deinit {
@@ -211,6 +237,8 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
                 }
             }
         }
+        let pruned = state.withLock { $0.enforcePrivacyOnHistory() }
+        if pruned && configuration.threatHistoryPersistenceEnabled { schedulePersist() }
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
 
         if monitoring {
@@ -372,7 +400,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         let (result, diagnostics) = gatherThreats()
         let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
         let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
-        fire(outcome, result: result, timedOut: timedOut)
+        fire(outcome, timedOut: timedOut)
 
         checkLock.lock()
         if epoch == _cacheEpoch {
@@ -654,8 +682,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         s.previousThreats = currentThreats
 
         let now = Date()
+        let privacy = s.configuration.privacy
+        outcome.sinkResult = result.applying(privacy)
         outcome.historyEvents = newThreats.map { threat in
-            ThreatEvent(threat: threat, severity: threat.severity, detectedAt: now, evidence: result.evidence[threat] ?? [])
+            ThreatEvent(threat: threat, severity: threat.severity, detectedAt: now, evidence: privacy.apply(to: result.evidence[threat] ?? []))
         }
         outcome.callbackEvents = outcome.historyEvents.filter { event in
             guard let last = s.lastThreatCallbackTime[event.threat] else { return true }
@@ -666,10 +696,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         outcome.currentThreats = Array(currentThreats)
 
+        let pruned = s.pruneExpiredHistory(now: now)
+        if pruned || !outcome.historyEvents.isEmpty {
+            outcome.persist = s.configuration.threatHistoryPersistenceEnabled
+        }
         if !outcome.historyEvents.isEmpty {
             s.threatHistory.append(contentsOf: outcome.historyEvents)
             s.trimHistory()
-            outcome.persist = s.configuration.threatHistoryPersistenceEnabled
             outcome.threatContinuations = Array(s.threatEventContinuations.values)
         }
         if outcome.statusChange != nil {
@@ -684,7 +717,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         return outcome
     }
 
-    private func fire(_ outcome: CycleOutcome, result: SecurityResult, timedOut: [String]) {
+    private func fire(_ outcome: CycleOutcome, timedOut: [String]) {
         for event in outcome.historyEvents {
             for continuation in outcome.threatContinuations { continuation.yield(event) }
         }
@@ -724,7 +757,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             for detector in timedOut {
                 for sink in sinks { sink.detectorTimedOut(detector) }
             }
-            for sink in sinks { sink.checkCompleted(result) }
+            for sink in sinks { sink.checkCompleted(outcome.sinkResult) }
         }
     }
 

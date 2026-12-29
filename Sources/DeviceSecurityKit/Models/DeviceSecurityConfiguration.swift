@@ -36,6 +36,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var clipboardMonitoringEnabled: Bool
     public var externalDisplayDetectionEnabled: Bool
     public var keyboardExtensionDetectionEnabled: Bool
+    public var privacy: PrivacyPolicy
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -65,7 +66,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         mdmDetectionEnabled: Bool = false,
         clipboardMonitoringEnabled: Bool = false,
         externalDisplayDetectionEnabled: Bool = false,
-        keyboardExtensionDetectionEnabled: Bool = false
+        keyboardExtensionDetectionEnabled: Bool = false,
+        privacy: PrivacyPolicy = .standard
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -95,6 +97,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.clipboardMonitoringEnabled = clipboardMonitoringEnabled
         self.externalDisplayDetectionEnabled = externalDisplayDetectionEnabled
         self.keyboardExtensionDetectionEnabled = keyboardExtensionDetectionEnabled
+        self.privacy = privacy
     }
     
     // MARK: - Presets
@@ -314,6 +317,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withExternalDisplayDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.externalDisplayDetectionEnabled = enabled
+        return config
+    }
+    
+    public func withPrivacy(_ policy: PrivacyPolicy) -> DeviceSecurityConfiguration {
+        var config = self
+        config.privacy = policy
         return config
     }
     

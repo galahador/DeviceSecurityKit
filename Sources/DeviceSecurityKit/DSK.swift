@@ -230,7 +230,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     public func signedBoundReport(nonce: String = UUID().uuidString) throws -> SignedSecurityReport {
-        try DeviceIdentity.shared.sign(performCheck(), nonce: nonce)
+        try DeviceIdentity.shared.sign(performCheck(), nonce: nonce, privacy: currentConfiguration().privacy)
     }
     
     public func attestDevice(serverNonce: Data) async throws -> BoundAttestation {
