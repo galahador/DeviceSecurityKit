@@ -10,7 +10,7 @@ import Darwin
 import CFNetwork
 import NetworkExtension
 
-public final class VPNProxyDetector {
+final class VPNProxyDetector {
 
     private static let logger = SecurityLogger.security(subsystem: "VPNProxyDetector")
     private static let o = StringObfuscator.shared

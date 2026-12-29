@@ -71,14 +71,14 @@ internal struct AttestationStateStore {
         let probeQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: account + ".probe",
             kSecUseDataProtectionKeychain as String: true,
             kSecValueData as String: Data(),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         let status = SecItemAdd(probeQuery as CFDictionary, nil)
         if status == errSecSuccess {
-            SecItemDelete(baseQuery() as CFDictionary)
+            SecItemDelete(probeQuery as CFDictionary)
             return true
         }
         return status != errSecMissingEntitlement

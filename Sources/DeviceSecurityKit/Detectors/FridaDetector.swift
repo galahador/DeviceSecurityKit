@@ -9,7 +9,7 @@ import Foundation
 import Darwin
 import MachO
 
-public final class FridaDetector {
+final class FridaDetector {
 
     private static let logger = SecurityLogger.security(subsystem: "FridaDetector")
     private static let o = StringObfuscator.shared

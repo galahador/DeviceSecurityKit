@@ -9,7 +9,7 @@ import Foundation
 import Darwin
 import MachO
 
-public final class HookDetector {
+final class HookDetector {
 
     private struct Constants {
         static let loggerSubsystem = "HookDetector"

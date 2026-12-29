@@ -8,7 +8,7 @@
 import Foundation
 import DSKStaticAnalysis
 
-public final class AppIntegrityDetector {
+final class AppIntegrityDetector {
 
     private static let logger = SecurityLogger.security(subsystem: "AppIntegrityDetector")
 

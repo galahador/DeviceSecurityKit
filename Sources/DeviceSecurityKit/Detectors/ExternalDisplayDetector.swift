@@ -16,7 +16,11 @@ internal final class ExternalDisplayDetector {
     // MARK: - Public
     static func isExternalDisplayConnected() -> Bool {
 #if os(iOS)
-        return UIScreen.screens.count > 1
+        return onMainThread(fallback: false) {
+            UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .contains { $0.screen !== UIScreen.main }
+        }
 #else
         return false
 #endif
@@ -38,13 +42,13 @@ internal final class ExternalDisplayDetector {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleScreenChange),
-            name: UIScreen.didConnectNotification,
+            name: UIScene.willConnectNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleScreenChange),
-            name: UIScreen.didDisconnectNotification,
+            name: UIScene.didDisconnectNotification,
             object: nil
         )
 #endif
@@ -55,8 +59,8 @@ internal final class ExternalDisplayDetector {
 #if os(iOS)
         isObserving.withLock { $0 = false }
 
-        NotificationCenter.default.removeObserver(self, name: UIScreen.didConnectNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: UIScreen.didDisconnectNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIScene.willConnectNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIScene.didDisconnectNotification, object: nil)
 #endif
     }
 

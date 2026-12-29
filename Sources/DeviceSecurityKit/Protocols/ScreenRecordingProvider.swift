@@ -17,7 +17,7 @@ public struct DefaultScreenRecordingProvider: ScreenRecordingProvider, Sendable 
 
     public func isScreenBeingRecorded() -> Bool {
 #if os(iOS)
-        return UIScreen.main.isCaptured
+        return onMainThread(fallback: false) { UIScreen.main.isCaptured }
 #else
         return false
 #endif

@@ -9,7 +9,7 @@ import Foundation
 import Darwin
 import MachO
 
-public final class ReverseEngineeringDetector {
+final class ReverseEngineeringDetector {
 
     private struct Constants {
         static let loggerSubsystem = "ReverseEngineeringDetector"

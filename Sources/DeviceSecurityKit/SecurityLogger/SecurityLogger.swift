@@ -224,10 +224,6 @@ public extension SecurityLogger {
 // MARK: - Library Internal Helper
 
 internal extension SecurityLogger {
-    static func libraryLogger(for component: String) -> SecurityLogger {
-        return SecurityLogger(subsystem: "DeviceSecurityKit", category: component)
-    }
-    
     static func redact(_ value: String) -> String {
 #if DEBUG
         return value

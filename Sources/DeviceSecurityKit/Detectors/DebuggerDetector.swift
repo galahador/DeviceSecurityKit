@@ -10,7 +10,7 @@ import Darwin
 import Darwin.C
 import MachO
 
-public final class DebuggerDetector {
+final class DebuggerDetector {
 
     private struct Constants {
         static let loggerSubsystem = "DebuggerDetector"
@@ -107,16 +107,15 @@ public final class DebuggerDetector {
         ]
     }
 
-    public static func triggeredMethods() -> [String] {
-#if DEBUG
-        return []
-#else
+    public static func triggeredMethods(enforceInDebug: Bool = false) -> [String] {
+        if BuildConfiguration.isDebug && !enforceInDebug {
+            return []
+        }
         let triggered = runAllChecks().compactMap { $0.1 ? $0.0 : nil }
         if !triggered.isEmpty {
             logger.warning(Constants.attachedVia(triggered.joined(separator: Constants.methodSeparator)))
         }
         return triggered
-#endif
     }
 
     public static func isDebuggerAttached() -> Bool {

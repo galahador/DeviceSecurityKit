@@ -998,11 +998,45 @@ DeviceSecurityKit is a **client-side detection library**. All checks run within 
 
 ---
 
+## Integration
+
+### Presets
+
+| Preset | Use for |
+|--------|---------|
+| `.default` | Balanced defaults |
+| `.production` | Release builds |
+| `.staging` | Production minus attestation and anti-repackaging, with history persistence |
+| `.minimal` | Lowest overhead |
+| `.jailbreakOnly` | Jailbreak detection only |
+| `.all` | Every check on, including Debug enforcement and the `fork()` jailbreak check |
+| `.disabled` | Nothing enabled |
+| `.custom { }` | Starts from `.disabled`; enable only what you chain, e.g. `.custom { $0.withJailbreakCheck(true) }` |
+
+### Debug builds
+
+In Debug builds the debugger and emulator checks are skipped, because Xcode always attaches a debugger. A warning is logged once. To test them anyway, use `.withDebugBuildEnforcement(true)`. Even then, the ptrace, timing, breakpoint and exception-port checks stay compiled out in Debug; only sysctl, parent-process and environment checks run.
+
+The `fork()` jailbreak check is off by default. Enable it with `.withJailbreakForkCheck(true)`.
+
+### Info.plist and capabilities
+
+| Feature | Requirement |
+|---------|-------------|
+| Jailbreak URL-scheme checks | `LSApplicationQueriesSchemes` with the schemes listed in the Info.plist section above. Without it those checks find nothing. |
+| Background checks | `BGTaskSchedulerPermittedIdentifiers` containing your `backgroundTaskIdentifier` |
+| App Attest | The **App Attest** capability, which adds the `com.apple.developer.devicecheck.appattest-environment` entitlement |
+| Minimum OS | iOS 16 / visionOS 1. The app's deployment target must not be higher than your oldest supported device. |
+
+### Own instances and testing
+
+`DSK.shared` is the default instance. `DSK(monitor:)` creates another one, and `SecurityMonitor(configuration:detectors:)` accepts your own `Detector` implementations. Loggers, history and attestation stores are still shared by the whole process.
+
+---
+
 ## 🤝 Contributing
 
-Issues and pull requests are welcome.
-
-For major changes, please open an issue first.
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ---
 
