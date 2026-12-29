@@ -9,7 +9,7 @@ import Foundation
 import Darwin
 import MachO
 
-public final class DylibInjectionDetector {
+final class DylibInjectionDetector {
     
     private struct Constants {
         static let loggerSubsystem = "DylibInjectionDetector"

@@ -56,7 +56,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         swizzlingDetectionEnabled: Bool = true,
         fridaDetectionEnabled: Bool = true,
         fridaPortScanEnabled: Bool = true,
-        fridaPorts: [UInt16] = FridaDetector.defaultPorts,
+        fridaPorts: [UInt16] = [27042, 27043, 27044, 27045, 1337],
         attestationCheckEnabled: Bool = false,
         attestationPersistenceEnabled: Bool = false,
         antiRepackagingEnabled: Bool = false,

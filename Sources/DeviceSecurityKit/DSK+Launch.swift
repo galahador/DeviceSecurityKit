@@ -76,15 +76,14 @@ public struct DSKSetup {
 
 // MARK: - Launch
 
+struct LaunchState {
+    var hasLaunched = false
+    var riskContext: RiskContext = .standard
+    var retainedSinks: [ObjectIdentifier: any SecurityEventSink] = [:]
+}
+
 extension DSK {
 
-    private struct LaunchState {
-        var hasLaunched = false
-        var riskContext: RiskContext = .standard
-        var retainedSinks: [ObjectIdentifier: any SecurityEventSink] = [:]
-    }
-
-    private static let launchState = LockedState(LaunchState())
     private static let launchLogger = SecurityLogger.security(subsystem: "DSK+Launch")
 
     @discardableResult
@@ -96,7 +95,7 @@ extension DSK {
 
     @discardableResult
     public func launch(_ setup: DSKSetup) -> Self {
-        let first = Self.launchState.withLock { s -> Bool in
+        let first = launchState.withLock { s -> Bool in
             if s.hasLaunched { return false }
             s.hasLaunched = true
             return true
@@ -112,12 +111,12 @@ extension DSK {
 
     @discardableResult
     public func riskContext(_ context: RiskContext) -> Self {
-        Self.launchState.withLock { $0.riskContext = context }
+        launchState.withLock { $0.riskContext = context }
         return self
     }
 
     public var currentRiskContext: RiskContext {
-        Self.launchState.withLock { $0.riskContext }
+        launchState.withLock { $0.riskContext }
     }
 
     public func riskAssessment(for result: SecurityResult? = nil) -> RiskAssessment {
@@ -131,13 +130,13 @@ extension DSK {
     // MARK: - Internal
 
     internal func retainSinks(_ sinks: [any SecurityEventSink]) {
-        Self.launchState.withLock { s in
+        launchState.withLock { s in
             for sink in sinks { s.retainedSinks[ObjectIdentifier(sink)] = sink }
         }
     }
 
     internal func releaseSink(_ sink: (any SecurityEventSink)?) {
-        Self.launchState.withLock { s in
+        launchState.withLock { s in
             if let sink { s.retainedSinks.removeValue(forKey: ObjectIdentifier(sink)) } else { s.retainedSinks.removeAll() }
         }
     }

@@ -10,7 +10,7 @@ import UIKit
 import Darwin
 import MachO
 
-public final class JailbreakDetector {
+final class JailbreakDetector {
 
     private struct Constants {
         static let loggerSubsystem = "JailbreakDetector"

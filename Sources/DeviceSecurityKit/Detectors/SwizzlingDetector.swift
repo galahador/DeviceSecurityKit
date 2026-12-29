@@ -10,7 +10,7 @@ import Darwin
 import MachO
 import ObjectiveC
 
-public final class SwizzlingDetector {
+final class SwizzlingDetector {
 
     private struct Constants {
         static let loggerSubsystem = "SwizzlingDetector"

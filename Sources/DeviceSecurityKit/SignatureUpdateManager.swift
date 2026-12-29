@@ -63,6 +63,8 @@ public final class SignatureUpdateManager: @unchecked Sendable {
         return dir.appendingPathComponent("com.devicesecuritykit.signature-manifest.json")
     }()
     
+    private static let maxManifestBytes = 1_048_576
+
     private init() {}
     
     public var currentManifest: SignatureManifest? {
@@ -93,6 +95,7 @@ public final class SignatureUpdateManager: @unchecked Sendable {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw SignatureUpdateError.badResponse
         }
+        guard data.count <= Self.maxManifestBytes else { throw SignatureUpdateError.badResponse }
         let manifest = try verifyAndDecode(data, publicKey: publicKey)
 
         let accepted = stateQueue.sync(flags: .barrier) { () -> Bool in

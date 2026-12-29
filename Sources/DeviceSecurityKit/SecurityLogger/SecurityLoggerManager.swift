@@ -7,7 +7,7 @@
 
 import Foundation
 
-public final class SecurityLoggerManager {
+final class SecurityLoggerManager {
     public static let shared = SecurityLoggerManager()
     
     private var configuration: SecurityLoggerConfiguration = .default

@@ -1,0 +1,79 @@
+//
+//  SecurityMonitor+Detectors.swift
+//  DeviceSecurityKit
+//
+//  Created by tBug on 29/12/2026.
+//
+
+import Foundation
+
+extension SecurityMonitor {
+
+    struct DetectorEntry: Detector {
+        let threat: SecurityThreat
+        let enabled: Bool
+        let check: @Sendable () -> [String]?
+
+        func run() -> [String]? { check() }
+    }
+
+    static func flagged(_ detected: Bool, _ evidence: @autoclosure () -> [String]) -> [String]? {
+        detected ? evidence() : nil
+    }
+
+    static func flagged(_ evidence: [String]) -> [String]? {
+        evidence.isEmpty ? nil : evidence
+    }
+    
+    func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
+        if let custom = customDetectors {
+            return custom.map { detector in DetectorEntry(threat: detector.threat, enabled: true, check: { detector.run() }) }
+        }
+        let skipsInDebug = BuildConfiguration.isDebug && !cfg.enforceInDebugBuilds
+        let emulatorEnabled = cfg.emulatorCheckEnabled && !skipsInDebug
+        return [
+            DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
+                          check: { Self.flagged(JailbreakDetector.getDetectionDetails(includeForkCheck: cfg.jailbreakForkCheckEnabled)) }),
+            DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
+                          check: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds)) }),
+            DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
+                          check: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
+            DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
+                          check: { Self.flagged(ReverseEngineeringDetector.isReverseEngineered(), ["reverseEngineeringToolDetected"]) }),
+            DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
+                          check: { Self.flagged(AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID), ["integrityCheckFailed"]) }),
+            DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
+                          check: { Self.flagged(provider?.isScreenBeingRecorded() ?? false, ["screenBeingRecorded"]) }),
+            DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
+                          check: { Self.flagged(HookDetector.isFunctionHooked(), HookDetector.collectEvidence()) }),
+            DetectorEntry(threat: .pinningBypassed, enabled: cfg.pinningBypassDetectionEnabled,
+                          check: { Self.flagged(CertificatePinningDetector.isPinningBypassed(), ["pinningBypassDetected"]) }),
+            DetectorEntry(threat: .vpnDetected, enabled: cfg.vpnProxyDetectionEnabled,
+                          check: { Self.flagged(VPNProxyDetector.isVPNActive(allowedVPNBundleIDs: cfg.allowedVPNBundleIDs), ["vpnConnectionActive"]) }),
+            DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
+                          check: { Self.flagged(VPNProxyDetector.isProxyActive(), ["proxyConfigured"]) }),
+            DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
+                          check: { Self.flagged(SwizzlingDetector.isSwizzled(), ["methodSwizzlingDetected"]) }),
+            DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
+                          check: { Self.flagged(FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)) }),
+            DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,
+                          check: { Self.flagged(AttestationDetector.isAttestationFailed(), ["attestationFailed"]) }),
+            DetectorEntry(threat: .dskTampered, enabled: true,
+                          check: { Self.flagged(DSKIntegrityChecker.isDSKCompromised(), ["dskIntegrityCheckFailed"]) }),
+            DetectorEntry(threat: .repackaged, enabled: cfg.antiRepackagingEnabled,
+                          check: { Self.flagged(RepackagingDetector.isRepackaged(expectedCertificateHash: cfg.expectedCertificateHash), ["signingCertificateMismatch"]) }),
+            DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
+                          check: { Self.flagged(ScreenshotDetector.wasScreenshotTaken(), ["screenshotDetectedInWindow"]) }),
+            DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
+                          check: { Self.flagged(DylibInjectionDetector.isDylibInjected(), DylibInjectionDetector.collectEvidence()) }),
+            DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
+                          check: { Self.flagged(MDMDetector.isManagedConfigurationPresent(), MDMDetector.collectEvidence()) }),
+            DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
+                          check: { Self.flagged(ClipboardMonitor.wasClipboardModifiedExternally(), ClipboardMonitor.collectEvidence()) }),
+            DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
+                          check: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
+            DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
+                          check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) })
+        ]
+    }
+}

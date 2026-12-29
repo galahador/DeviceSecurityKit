@@ -10,7 +10,7 @@ import Darwin
 import Darwin.C
 import MachO
 
-public final class DebuggerDetector {
+final class DebuggerDetector {
 
     private struct Constants {
         static let loggerSubsystem = "DebuggerDetector"

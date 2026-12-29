@@ -15,9 +15,12 @@ public final class DSK: DSKClient, @unchecked Sendable {
     
     // MARK: - Private
     
-    private let monitor = SecurityMonitor()
+    private let monitor: SecurityMonitor
+    internal let launchState = LockedState(LaunchState())
     
-    private init() {}
+    public init(monitor: SecurityMonitor = SecurityMonitor()) {
+        self.monitor = monitor
+    }
     
     // MARK: - Configuration
     

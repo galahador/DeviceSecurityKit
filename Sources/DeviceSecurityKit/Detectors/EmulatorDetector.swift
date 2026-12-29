@@ -9,7 +9,7 @@ import Foundation
 import Darwin
 import DeviceCheck
 
-public final class EmulatorDetector {
+final class EmulatorDetector {
 
     private struct Constants {
         static let loggerSubsystem = "DeviceSecurityKit"

@@ -10,7 +10,7 @@ import Darwin
 import CFNetwork
 import MachO
 
-public final class CertificatePinningDetector {
+final class CertificatePinningDetector {
 
     private static let logger = SecurityLogger.security(subsystem: "CertificatePinningDetector")
     private static let o = StringObfuscator.shared
