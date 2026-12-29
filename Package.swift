@@ -5,17 +5,12 @@ let package = Package(
     name: "DeviceSecurityKit",
     platforms: [
         .iOS(.v16),
-        .macOS(.v13),
         .visionOS(.v1)
     ],
     products: [
         .library(
             name: "DeviceSecurityKit",
             targets: ["DeviceSecurityKit"]
-        ),
-        .executable(
-            name: "dsk-scan",
-            targets: ["dsk-scan"]
         )
     ],
     targets: [

@@ -25,6 +25,7 @@ public final class JailbreakDetector {
         static let evidenceSandboxEscape = "sandboxEscapeWritable"
         static let evidenceForkSucceeded = "forkSucceeded"
 
+        static let urlSchemeCheckTimedOut = "URL scheme check skipped — main thread did not respond in time"
         static let urlSchemeCheckSkipped = "URL scheme check skipped — checker unavailable (simulator, or LSApplicationQueriesSchemes not configured in Info.plist)"
         static let antiDetectionTweakLog = "Anti-jailbreak-detection tweak detected in loaded images"
 
@@ -44,20 +45,30 @@ public final class JailbreakDetector {
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     
     // MARK: - URL Scheme Checker
-    private static let _urlSchemeChecker: ((URL) -> Bool)? = defaultURLSchemeChecker()
+    private static let urlSchemeCheckTimeout: TimeInterval = 1.0
 
-    private static func defaultURLSchemeChecker() -> ((URL) -> Bool)? {
+    private static func respondingURLSchemes() -> [String]? {
 #if !targetEnvironment(simulator)
-        return { url in
-            if Thread.isMainThread {
-                return UIApplication.shared.canOpenURL(url)
+        let schemes = jailbreakListOptions.urlSchemes
+        let probe: () -> [String] = {
+            schemes.filter { scheme in
+                URL(string: scheme).map { UIApplication.shared.canOpenURL($0) } ?? false
             }
-            var result = false
-            DispatchQueue.main.sync {
-                result = UIApplication.shared.canOpenURL(url)
-            }
-            return result
         }
+        if Thread.isMainThread {
+            return probe()
+        }
+        let semaphore = DispatchSemaphore(value: 0)
+        var result: [String]?
+        DispatchQueue.main.async {
+            result = probe()
+            semaphore.signal()
+        }
+        guard semaphore.wait(timeout: .now() + urlSchemeCheckTimeout) == .success else {
+            logger.warning(Constants.urlSchemeCheckTimedOut)
+            return nil
+        }
+        return result
 #else
         return nil
 #endif
@@ -74,9 +85,13 @@ public final class JailbreakDetector {
     // MARK: - Public
     
     public static func isJailbroken() -> Bool {
+        isJailbroken(includeForkCheck: false)
+    }
+
+    public static func isJailbroken(includeForkCheck: Bool) -> Bool {
         return checkJailbreakFiles()
             || checkSandboxIntegrity()
-            || checkForkCapability()
+            || (includeForkCheck && checkForkCapability())
             || checkSuspiciousURLSchemes()
             || checkSymbolicLinks()
             || checkSuspiciousEnvironmentVars()
@@ -84,11 +99,11 @@ public final class JailbreakDetector {
             || checkAntiDetectionToolLoadedImages()
     }
     
-    public static func getDetectionDetails() -> [String] {
+    public static func getDetectionDetails(includeForkCheck: Bool = false) -> [String] {
         var evidence: [String] = []
         evidence.append(contentsOf: collectFileEvidence())
         if checkSandboxIntegrity()  { evidence.append(Constants.evidenceSandboxEscape) }
-        if checkForkCapability()    { evidence.append(Constants.evidenceForkSucceeded) }
+        if includeForkCheck && checkForkCapability() { evidence.append(Constants.evidenceForkSucceeded) }
         evidence.append(contentsOf: collectURLSchemeEvidence())
         evidence.append(contentsOf: collectEnvVarEvidence())
         evidence.append(contentsOf: collectPrebootEnumerationEvidence())
@@ -117,14 +132,7 @@ public final class JailbreakDetector {
     }
 
     private static func collectURLSchemeEvidence() -> [String] {
-        guard let checker = _urlSchemeChecker else { return [] }
-        var found: [String] = []
-        for scheme in jailbreakListOptions.urlSchemes {
-            if let url = URL(string: scheme), checker(url) {
-                found.append(Constants.urlSchemeResponds(scheme))
-            }
-        }
-        return found
+        (respondingURLSchemes() ?? []).map { Constants.urlSchemeResponds($0) }
     }
 
     private static func collectEnvVarEvidence() -> [String] {
@@ -203,18 +211,11 @@ public final class JailbreakDetector {
     }
     
     private static func checkSuspiciousURLSchemes() -> Bool {
-        guard let checker = _urlSchemeChecker else {
+        guard let responding = respondingURLSchemes() else {
             logger.debug(Constants.urlSchemeCheckSkipped)
             return false
         }
-        
-        for scheme in jailbreakListOptions.urlSchemes {
-            if let url = URL(string: scheme), checker(url) {
-                return true
-            }
-        }
-        
-        return false
+        return !responding.isEmpty
     }
     
     private static func checkSymbolicLinks() -> Bool {

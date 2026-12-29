@@ -37,6 +37,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var externalDisplayDetectionEnabled: Bool
     public var keyboardExtensionDetectionEnabled: Bool
     public var privacy: PrivacyPolicy
+    public var jailbreakForkCheckEnabled: Bool
+    public var enforceInDebugBuilds: Bool
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -67,7 +69,9 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         clipboardMonitoringEnabled: Bool = false,
         externalDisplayDetectionEnabled: Bool = false,
         keyboardExtensionDetectionEnabled: Bool = false,
-        privacy: PrivacyPolicy = .standard
+        privacy: PrivacyPolicy = .standard,
+        jailbreakForkCheckEnabled: Bool = false,
+        enforceInDebugBuilds: Bool = false
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -98,6 +102,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.externalDisplayDetectionEnabled = externalDisplayDetectionEnabled
         self.keyboardExtensionDetectionEnabled = keyboardExtensionDetectionEnabled
         self.privacy = privacy
+        self.jailbreakForkCheckEnabled = jailbreakForkCheckEnabled
+        self.enforceInDebugBuilds = enforceInDebugBuilds
     }
     
     // MARK: - Presets
@@ -138,7 +144,9 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         mdmDetectionEnabled: true,
         clipboardMonitoringEnabled: true,
         externalDisplayDetectionEnabled: true,
-        keyboardExtensionDetectionEnabled: true
+        keyboardExtensionDetectionEnabled: true,
+        jailbreakForkCheckEnabled: true,
+        enforceInDebugBuilds: true
     )
     
     public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
@@ -338,6 +346,18 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withExternalDisplayDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.externalDisplayDetectionEnabled = enabled
+        return config
+    }
+    
+    public func withJailbreakForkCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.jailbreakForkCheckEnabled = enabled
+        return config
+    }
+    
+    public func withDebugBuildEnforcement(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.enforceInDebugBuilds = enabled
         return config
     }
     

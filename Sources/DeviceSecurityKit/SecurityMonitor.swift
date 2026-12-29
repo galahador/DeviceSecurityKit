@@ -464,11 +464,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         guard let cfg = started else { return }
 
-#if !DEBUG
         if cfg.debuggerCheckEnabled {
             DebuggerDetector.applyDenyAttach()
         }
-#endif
+
+        if BuildConfiguration.isDebug && !cfg.enforceInDebugBuilds && (cfg.debuggerCheckEnabled || cfg.emulatorCheckEnabled) {
+            Self.logger.warning("Debugger and emulator checks are skipped in Debug builds; set enforceInDebugBuilds to run them")
+        }
 
         syncObservers(from: nil, to: cfg)
 
@@ -598,16 +600,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
     
     private func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
-#if DEBUG
-        let emulatorEnabled = false
-#else
-        let emulatorEnabled = cfg.emulatorCheckEnabled
-#endif
+        let skipsInDebug = BuildConfiguration.isDebug && !cfg.enforceInDebugBuilds
+        let emulatorEnabled = cfg.emulatorCheckEnabled && !skipsInDebug
         return [
             DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
-                          run: { Self.flagged(JailbreakDetector.getDetectionDetails()) }),
+                          run: { Self.flagged(JailbreakDetector.getDetectionDetails(includeForkCheck: cfg.jailbreakForkCheckEnabled)) }),
             DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
-                          run: { Self.flagged(DebuggerDetector.triggeredMethods()) }),
+                          run: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds)) }),
             DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
                           run: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
