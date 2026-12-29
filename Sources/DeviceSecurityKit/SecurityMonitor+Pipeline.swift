@@ -96,6 +96,10 @@ extension SecurityMonitor {
     
     
 
+    static func checkID(_ evidence: String) -> String {
+        evidence.prefix { $0 != "(" }.description
+    }
+
     func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
         let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
@@ -104,7 +108,9 @@ extension SecurityMonitor {
         var diagnostics: [String: DetectorDiagnostic] = [:]
 
         for entry in detectorEntries(cfg, provider) where entry.enabled {
-            if let found = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
+            if let raw = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
+                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Self.checkID($0)) }
+                guard !found.isEmpty else { continue }
                 threats.append(entry.threat)
                 evidence[entry.threat] = found
             }
@@ -235,6 +241,9 @@ extension SecurityMonitor {
         if result.isThirdPartyKeyboardActive { return .thirdPartyKeyboardActive }
         // Low
         if result.isMDMDetected             { return .mdmDetected }
+        if result.isUntrustedInstall        { return .untrustedInstall }
+        if result.isClockRolledBack         { return .clockRollback }
+        if result.isLockdownMode            { return .lockdownMode }
         
         return .compromised
     }

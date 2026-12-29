@@ -82,6 +82,13 @@ final class JailbreakDetector {
 #endif
     }
 
+    static func missingQueriedSchemesWarning(declared: [String]?) -> String? {
+        let declaredSet = Set(declared ?? [])
+        let known = jailbreakListOptions.urlSchemes.compactMap { $0.split(separator: ":").first.map(String.init) }
+        guard !known.contains(where: declaredSet.contains) else { return nil }
+        return "LSApplicationQueriesSchemes in Info.plist does not list any jailbreak URL scheme, so URL-scheme jailbreak checks cannot see installed jailbreak apps"
+    }
+
     // MARK: - Public
     
     public static func isJailbroken() -> Bool {

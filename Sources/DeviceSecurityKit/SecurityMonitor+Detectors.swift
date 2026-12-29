@@ -73,7 +73,13 @@ extension SecurityMonitor {
             DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
                           check: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
-                          check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) })
+                          check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) }),
+            DetectorEntry(threat: .untrustedInstall, enabled: cfg.installSourceCheckEnabled,
+                          check: { InstallSourceDetector.collectEvidence() }),
+            DetectorEntry(threat: .lockdownMode, enabled: cfg.lockdownModeDetectionEnabled,
+                          check: { LockdownModeDetector.collectEvidence() }),
+            DetectorEntry(threat: .clockRollback, enabled: cfg.clockRollbackDetectionEnabled,
+                          check: { ClockRollbackDetector.collectEvidence() })
         ]
     }
 }

@@ -108,6 +108,18 @@ public struct SecurityResult: Equatable, Codable, Sendable {
         return threats.contains(.externalDisplayConnected)
     }
     
+    public var isUntrustedInstall: Bool {
+        return threats.contains(.untrustedInstall)
+    }
+
+    public var isLockdownMode: Bool {
+        return threats.contains(.lockdownMode)
+    }
+
+    public var isClockRolledBack: Bool {
+        return threats.contains(.clockRollback)
+    }
+
     public var isThirdPartyKeyboardActive: Bool {
         return threats.contains(.thirdPartyKeyboardActive)
     }

@@ -400,6 +400,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             Self.logger.warning("Debugger and emulator checks are skipped in Debug builds; set enforceInDebugBuilds to run them")
         }
 
+#if !targetEnvironment(simulator)
+        if cfg.jailbreakCheckEnabled,
+           let warning = JailbreakDetector.missingQueriedSchemesWarning(declared: Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) {
+            Self.logger.warning(warning)
+        }
+#endif
+
         syncObservers(from: nil, to: cfg)
 
         timerQueue.async { [weak self] in

@@ -1,0 +1,44 @@
+//
+//  ClockRollbackDetector.swift
+//  DeviceSecurityKit
+//
+//  Created by tBug on 29/12/2026.
+//
+
+import Foundation
+import Darwin
+
+internal enum ClockRollbackDetector {
+
+    static let tolerance: TimeInterval = 120
+    private static let defaultsKey = "com.devicesecuritykit.clock.baseline"
+
+    struct Baseline: Equatable {
+        let wall: TimeInterval
+        let monotonic: TimeInterval
+    }
+
+    static func evaluate(now: TimeInterval, monotonic: TimeInterval, baseline: Baseline?) -> [String] {
+        guard let baseline else { return [] }
+        if now < baseline.wall - tolerance {
+            return ["wallClockWentBackward(\(Int(baseline.wall - now))s)"]
+        }
+        guard monotonic >= baseline.monotonic else { return [] }
+        let drift = (now - baseline.wall) - (monotonic - baseline.monotonic)
+        return abs(drift) > tolerance ? ["wallClockJump(\(Int(drift))s)"] : []
+    }
+
+    static func collectEvidence(defaults: UserDefaults = .standard,
+                                now: TimeInterval = Date().timeIntervalSince1970,
+                                monotonic: TimeInterval = monotonicSeconds()) -> [String]? {
+        let stored = defaults.array(forKey: defaultsKey) as? [Double]
+        let baseline = stored.flatMap { $0.count == 2 ? Baseline(wall: $0[0], monotonic: $0[1]) : nil }
+        let evidence = evaluate(now: now, monotonic: monotonic, baseline: baseline)
+        defaults.set([now, monotonic], forKey: defaultsKey)
+        return evidence.isEmpty ? nil : evidence
+    }
+
+    static func monotonicSeconds() -> TimeInterval {
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+    }
+}

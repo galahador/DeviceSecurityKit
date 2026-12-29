@@ -946,6 +946,9 @@ DSK.shared.launch { $0.screenRecordingProvider = myCustomProvider }
 | Clipboard Exfiltration | 🟡 Medium |
 | External Display Connected | 🟡 Medium |
 | Third-Party Keyboard Active | 🟡 Medium |
+| Untrusted Install Source (opt-in) | 🟢 Low |
+| Lockdown Mode (opt-in) | 🟢 Low |
+| Clock Rollback (opt-in) | 🟢 Low |
 
 ---
 
@@ -1027,6 +1030,30 @@ The `fork()` jailbreak check is off by default. Enable it with `.withJailbreakFo
 | Background checks | `BGTaskSchedulerPermittedIdentifiers` containing your `backgroundTaskIdentifier` |
 | App Attest | The **App Attest** capability, which adds the `com.apple.developer.devicecheck.appattest-environment` entitlement |
 | Minimum OS | iOS 16 / visionOS 1. The app's deployment target must not be higher than your oldest supported device. |
+
+### Decision and integrity anchors
+
+```swift
+let decision = DSK.shared.decision(policy: DecisionPolicy(reviewScore: 25, blockScore: 75, blockingThreats: [.fridaDetected]))
+switch decision.action {
+case .allow: break
+case .review: showExtraVerification(decision.reasons)
+case .block: showBlockedScreen(decision.reasons)
+}
+```
+
+`decision.score` is 0-100 from the risk engine. DSK never blocks anything itself; your app decides what each action does.
+
+`print(DSK.shared.integrityAnchors().configSnippet)` prints your team ID and certificate hash. Run it from a TestFlight or App Store build, because a development build is signed with a different certificate.
+
+### Install source, Lockdown Mode and clock changes
+
+`withInstallSourceCheck(true)` reports `untrustedInstall` for anything but App Store and TestFlight. Development builds and TrollStore installs are included, so keep it off in debug configurations. An App Store app that has lost its receipt can also be reported.
+`withLockdownModeDetection(true)` reports `lockdownMode`, and `withClockRollbackDetection(true)` reports a wall clock that moved backwards or jumped compared with the device's monotonic clock, with 2 minutes of tolerance. Both are informational and off by default.
+
+### Ignoring a single check
+
+Each threat reports evidence such as `suspiciousPath("/var/jb")`. To silence one kind of evidence without turning the detector off, pass its name: `.withIgnoredChecks(["suspiciousPath"])`. If all evidence for a threat is ignored, the threat is not reported. The evidence names are visible in `threatHistory` and in the threat popup.
 
 ### Own instances and testing
 

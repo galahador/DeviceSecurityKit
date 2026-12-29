@@ -39,6 +39,10 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var privacy: PrivacyPolicy
     public var jailbreakForkCheckEnabled: Bool
     public var enforceInDebugBuilds: Bool
+    public var ignoredChecks: Set<String>
+    public var installSourceCheckEnabled: Bool
+    public var lockdownModeDetectionEnabled: Bool
+    public var clockRollbackDetectionEnabled: Bool
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -71,7 +75,11 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         keyboardExtensionDetectionEnabled: Bool = false,
         privacy: PrivacyPolicy = .standard,
         jailbreakForkCheckEnabled: Bool = false,
-        enforceInDebugBuilds: Bool = false
+        enforceInDebugBuilds: Bool = false,
+        ignoredChecks: Set<String> = [],
+        installSourceCheckEnabled: Bool = false,
+        lockdownModeDetectionEnabled: Bool = false,
+        clockRollbackDetectionEnabled: Bool = false
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -104,6 +112,10 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.privacy = privacy
         self.jailbreakForkCheckEnabled = jailbreakForkCheckEnabled
         self.enforceInDebugBuilds = enforceInDebugBuilds
+        self.ignoredChecks = ignoredChecks
+        self.installSourceCheckEnabled = installSourceCheckEnabled
+        self.lockdownModeDetectionEnabled = lockdownModeDetectionEnabled
+        self.clockRollbackDetectionEnabled = clockRollbackDetectionEnabled
     }
     
     // MARK: - Presets
@@ -146,7 +158,10 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         externalDisplayDetectionEnabled: true,
         keyboardExtensionDetectionEnabled: true,
         jailbreakForkCheckEnabled: true,
-        enforceInDebugBuilds: true
+        enforceInDebugBuilds: true,
+        installSourceCheckEnabled: true,
+        lockdownModeDetectionEnabled: true,
+        clockRollbackDetectionEnabled: true
     )
     
     public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
@@ -355,6 +370,30 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         return config
     }
     
+    public func withInstallSourceCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.installSourceCheckEnabled = enabled
+        return config
+    }
+
+    public func withLockdownModeDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.lockdownModeDetectionEnabled = enabled
+        return config
+    }
+
+    public func withClockRollbackDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.clockRollbackDetectionEnabled = enabled
+        return config
+    }
+
+    public func withIgnoredChecks(_ checks: Set<String>) -> DeviceSecurityConfiguration {
+        var config = self
+        config.ignoredChecks = checks
+        return config
+    }
+
     public func withDebugBuildEnforcement(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.enforceInDebugBuilds = enabled

@@ -54,4 +54,17 @@ final class InjectionTests: XCTestCase {
         XCTAssertEqual(monitor.threatHistory.filter { $0.threat == .mdmDetected }.count, 1)
         XCTAssertTrue(monitor.currentThreats.contains(.mdmDetected))
     }
+
+    func testIgnoredCheckRemovesOnlyThatEvidence() {
+        let detector = StubDetector(threat: .jailbreak, evidence: ["suspiciousPath(\"/x\")", "urlSchemeResponds(\"a://\")"])
+        let config = DeviceSecurityConfiguration.disabled.withIgnoredChecks(["suspiciousPath"])
+        let result = SecurityMonitor(configuration: config, detectors: [detector]).performCheck()
+        XCTAssertEqual(result.evidence[.jailbreak], ["urlSchemeResponds(\"a://\")"])
+    }
+
+    func testIgnoringEveryCheckClearsTheThreat() {
+        let detector = StubDetector(threat: .jailbreak, evidence: ["suspiciousPath(\"/x\")"])
+        let config = DeviceSecurityConfiguration.disabled.withIgnoredChecks(["suspiciousPath"])
+        XCTAssertTrue(SecurityMonitor(configuration: config, detectors: [detector]).performCheck().threats.isEmpty)
+    }
 }

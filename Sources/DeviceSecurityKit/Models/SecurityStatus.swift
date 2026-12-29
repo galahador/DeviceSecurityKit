@@ -30,6 +30,9 @@ public enum SecurityStatus: Equatable, Sendable {
     case clipboardExfiltration
     case externalDisplayConnected
     case thirdPartyKeyboardActive
+    case untrustedInstall
+    case lockdownMode
+    case clockRollback
     case compromised
 
     public var isSecure: Bool {
@@ -82,6 +85,12 @@ public enum SecurityStatus: Equatable, Sendable {
             return String(localized: "An external display is connected — possible screen mirroring", bundle: .module)
         case .thirdPartyKeyboardActive:
             return String(localized: "A third-party keyboard is active on a sensitive field", bundle: .module)
+        case .untrustedInstall:
+            return String(localized: "App was not installed from the App Store or TestFlight", bundle: .module)
+        case .lockdownMode:
+            return String(localized: "Lockdown Mode is enabled", bundle: .module)
+        case .clockRollback:
+            return String(localized: "Device clock was changed", bundle: .module)
         case .compromised:
             return String(localized: "Device is compromised", bundle: .module)
         }

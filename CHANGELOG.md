@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `Detector` protocol and `SecurityMonitor(configuration:detectors:)` to inject or mock detectors.
 - `DeviceSecurityConfiguration` presets `staging`, `all` and `custom { }`.
 - `enforceInDebugBuilds` and `jailbreakForkCheckEnabled` options with `withDebugBuildEnforcement(_:)` and `withJailbreakForkCheck(_:)`.
+- `ignoredChecks` / `withIgnoredChecks(_:)` to suppress individual evidence checks (the name before the parenthesis, e.g. `suspiciousPath`) without disabling a whole detector.
+- Low-severity opt-in signals, all off by default and on in `.all`: `untrustedInstall` (not App Store or TestFlight: development, ad hoc, enterprise, TrollStore, sideloaded), `lockdownMode` and `clockRollback`. Builders: `withInstallSourceCheck`, `withLockdownModeDetection`, `withClockRollbackDetection`.
+- `DSK.decision(policy:)`, `SecurityResult.decision(policy:context:)` and `RiskEngine.decide`: an `allow` / `review` / `block` action with a 0-100 score and the reasons, from the existing risk engine and a `DecisionPolicy`.
+- `DSK.integrityAnchors()` returns your team ID and signing certificate hash with a ready-to-paste config snippet.
+- A warning is logged once at start when `LSApplicationQueriesSchemes` lists no jailbreak URL scheme.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
