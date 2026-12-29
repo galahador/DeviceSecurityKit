@@ -39,6 +39,22 @@ final class DSKLaunchTests: XCTestCase {
         XCTAssertEqual(DSK.shared.currentMonitoringInterval, 42)
     }
 
+    func testApply_appliesDetectionWindows() {
+        var setup = DSKSetup()
+        setup.configuration = .disabled
+        setup.screenshotDetectionWindow = 7
+        setup.clipboardDetectionWindow = 8
+        setup.keyboardDetectionWindow = 9
+        setup.autoStart = false
+        DSK.shared.apply(setup)
+        XCTAssertEqual(ScreenshotDetector.detectionWindowSeconds, 7)
+        XCTAssertEqual(ClipboardMonitor.detectionWindowSeconds, 8)
+        XCTAssertEqual(KeyboardExtensionMonitor.detectionWindowSeconds, 9)
+        ScreenshotDetector.detectionWindowSeconds = 10
+        ClipboardMonitor.detectionWindowSeconds = 10
+        KeyboardExtensionMonitor.detectionWindowSeconds = 10
+    }
+
     func testApply_unsetOptionalsLeaveDefaults() {
         var setup = DSKSetup()
         setup.configuration = .disabled
