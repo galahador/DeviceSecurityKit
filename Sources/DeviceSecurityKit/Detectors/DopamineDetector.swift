@@ -18,19 +18,21 @@ internal enum DopamineDetector {
         return uuid.starts(with: uuidMarker)
     }
 
-    static func collectEvidence() -> [String] {
+    private static let cachedEvidence: [String] = {
 #if targetEnvironment(simulator)
         return []
 #else
         return isDopamineUUID(loadedDyldUUID()) ? ["dopamineDyldMarker"] : []
 #endif
-    }
+    }()
+
+    static func collectEvidence() -> [String] { cachedEvidence }
 
     static func uuid(inHeaderOfSize totalSize: Int, header: UnsafeRawPointer) -> Data? {
         let machHeader = header.assumingMemoryBound(to: mach_header_64.self).pointee
         guard machHeader.magic == MH_MAGIC_64 else { return nil }
         var cursor = header.advanced(by: MemoryLayout<mach_header_64>.size)
-        var remaining = min(Int(machHeader.sizeofcmds), totalSize)
+        var remaining = min(Int(machHeader.sizeofcmds), totalSize, 65_536)
         for _ in 0..<machHeader.ncmds {
             guard remaining >= MemoryLayout<load_command>.size else { return nil }
             let command = cursor.assumingMemoryBound(to: load_command.self).pointee

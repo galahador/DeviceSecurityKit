@@ -31,6 +31,8 @@ internal enum InstallSourceDetector {
         return trollStoreMarker ? .trollStore : .sideloaded
     }
 
+    static let cached: InstallSource = current()
+
     static func current() -> InstallSource {
 #if targetEnvironment(simulator)
         return .simulator
@@ -47,7 +49,7 @@ internal enum InstallSourceDetector {
     }
 
     static func collectEvidence() -> [String]? {
-        let source = current()
+        let source = cached
         guard source != .simulator, !source.isTrusted else { return nil }
         return ["installSource(\"\(source.rawValue)\")"]
     }

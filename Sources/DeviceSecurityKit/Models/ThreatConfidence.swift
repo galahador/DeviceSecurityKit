@@ -66,7 +66,8 @@ public enum ConfidenceEngine {
         .attestationFailed: 0.95, .dskTampered: 0.9, .repackaged: 0.95, .screenshotTaken: 0.95,
         .dylibInjection: 0.6, .mdmDetected: 0.95, .clipboardExfiltration: 0.5,
         .externalDisplayConnected: 0.95, .thirdPartyKeyboardActive: 0.9,
-        .untrustedInstall: 0.7, .lockdownMode: 0.95, .clockRollback: 0.5
+        .untrustedInstall: 0.7, .lockdownMode: 0.95, .clockRollback: 0.5,
+        .missingSecureEnclave: 0.9, .deviceChanged: 0.6
     ]
 
     public static func score(for threat: SecurityThreat, evidence: [String]) -> Double {

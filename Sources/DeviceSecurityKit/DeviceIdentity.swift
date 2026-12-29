@@ -51,6 +51,14 @@ public enum DeviceIdentityError: Error, Equatable {
     case bindingChanged
 }
 
+internal enum InstallChange: String, Sendable, Equatable {
+    case none
+    case firstLaunch
+    case reinstalled
+    case movedToNewDevice
+    case inconsistent
+}
+
 // MARK: - Install Store
 
 internal enum KeychainLookup: Equatable {
@@ -124,6 +132,7 @@ public final class DeviceIdentity: @unchecked Sendable {
     private let store: InstallIdentityStore
     private let publicKey: () throws -> Data
     private let onRotate: () -> Void
+    private var launchChange: InstallChange?
 
     private convenience init() {
         self.init(
@@ -181,6 +190,13 @@ public final class DeviceIdentity: @unchecked Sendable {
         onRotate()
     }
 
+    internal func installChange() throws -> InstallChange {
+        _ = try currentInstallID()
+        lock.lock()
+        defer { lock.unlock() }
+        return launchChange ?? InstallChange.none
+    }
+
     // MARK: - Private
 
     private func currentInstallID() throws -> String {
@@ -194,7 +210,19 @@ public final class DeviceIdentity: @unchecked Sendable {
         case .missing: stored = nil
         case .unavailable: throw DeviceIdentityError.storageUnavailable
         }
-        if let marker, marker == stored { return marker }
+        if let marker, marker == stored {
+            if launchChange == nil { launchChange = InstallChange.none }
+            return marker
+        }
+
+        if launchChange == nil {
+            switch (marker, stored) {
+            case (nil, nil): launchChange = .firstLaunch
+            case (nil, _): launchChange = .reinstalled
+            case (_, nil): launchChange = .movedToNewDevice
+            default: launchChange = .inconsistent
+            }
+        }
 
         if marker != nil || stored != nil { onRotate() }
 

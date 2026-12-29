@@ -32,6 +32,8 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     case untrustedInstall
     case lockdownMode
     case clockRollback
+    case missingSecureEnclave
+    case deviceChanged
 
     @available(*, deprecated, message: "Use an empty threats array instead of .noThreat")
     case noThreat
@@ -43,7 +45,8 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered,
             .repackaged, .screenshotTaken, .dylibInjection, .mdmDetected, .clipboardExfiltration,
             .externalDisplayConnected, .thirdPartyKeyboardActive,
-            .untrustedInstall, .lockdownMode, .clockRollback
+            .untrustedInstall, .lockdownMode, .clockRollback,
+            .missingSecureEnclave, .deviceChanged
         ]
         if let legacy = SecurityThreat(rawValue: "noThreat") {
             cases.append(legacy)
@@ -101,6 +104,10 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             return String(localized: "Lockdown Mode is enabled", bundle: .module)
         case .clockRollback:
             return String(localized: "Device clock was changed", bundle: .module)
+        case .missingSecureEnclave:
+            return String(localized: "Secure Enclave is not available on this device", bundle: .module)
+        case .deviceChanged:
+            return String(localized: "App data was moved from another device", bundle: .module)
         case .noThreat:
             return String(localized: "App is Secure", bundle: .module)
         }
@@ -109,12 +116,12 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     public var isPersistent: Bool {
         switch self {
         case .jailbreak, .debugger, .emulator, .reverseEngineering, .appIntegrity,
-             .untrustedInstall, .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
+             .untrustedInstall, .missingSecureEnclave, .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
              .attestationFailed, .dskTampered, .repackaged, .dylibInjection:
             return true
         case .screenRecording, .vpnDetected, .proxyDetected, .screenshotTaken, .mdmDetected,
              .clipboardExfiltration, .externalDisplayConnected, .thirdPartyKeyboardActive,
-             .lockdownMode, .clockRollback, .noThreat:
+             .lockdownMode, .clockRollback, .deviceChanged, .noThreat:
             return false
         }
     }
@@ -163,8 +170,10 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             return .medium
         case .thirdPartyKeyboardActive:
             return .medium
-        case .untrustedInstall, .lockdownMode, .clockRollback:
+        case .untrustedInstall, .lockdownMode, .clockRollback, .deviceChanged:
             return .low
+        case .missingSecureEnclave:
+            return .medium
         case .noThreat:
             return .normal
         }

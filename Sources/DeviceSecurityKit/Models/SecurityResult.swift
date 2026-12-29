@@ -112,6 +112,14 @@ public struct SecurityResult: Equatable, Codable, Sendable {
         return threats.contains(.untrustedInstall)
     }
 
+    public var isSecureEnclaveMissing: Bool {
+        return threats.contains(.missingSecureEnclave)
+    }
+
+    public var isDeviceChanged: Bool {
+        return threats.contains(.deviceChanged)
+    }
+
     public var isLockdownMode: Bool {
         return threats.contains(.lockdownMode)
     }

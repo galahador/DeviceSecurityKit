@@ -46,6 +46,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var installSourceCheckEnabled: Bool
     public var lockdownModeDetectionEnabled: Bool
     public var clockRollbackDetectionEnabled: Bool
+    public var secureEnclaveCheckEnabled: Bool
+    public var deviceChangeDetectionEnabled: Bool
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -85,7 +87,9 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         debuggerDenyAttachEnabled: Bool = false,
         installSourceCheckEnabled: Bool = false,
         lockdownModeDetectionEnabled: Bool = false,
-        clockRollbackDetectionEnabled: Bool = false
+        clockRollbackDetectionEnabled: Bool = false,
+        secureEnclaveCheckEnabled: Bool = false,
+        deviceChangeDetectionEnabled: Bool = false
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -125,6 +129,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.installSourceCheckEnabled = installSourceCheckEnabled
         self.lockdownModeDetectionEnabled = lockdownModeDetectionEnabled
         self.clockRollbackDetectionEnabled = clockRollbackDetectionEnabled
+        self.secureEnclaveCheckEnabled = secureEnclaveCheckEnabled
+        self.deviceChangeDetectionEnabled = deviceChangeDetectionEnabled
     }
     
     // MARK: - Presets
@@ -170,7 +176,9 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         enforceInDebugBuilds: true,
         installSourceCheckEnabled: true,
         lockdownModeDetectionEnabled: true,
-        clockRollbackDetectionEnabled: true
+        clockRollbackDetectionEnabled: true,
+        secureEnclaveCheckEnabled: true,
+        deviceChangeDetectionEnabled: true
     )
     
     public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
@@ -406,6 +414,18 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withLockdownModeDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.lockdownModeDetectionEnabled = enabled
+        return config
+    }
+
+    public func withSecureEnclaveCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.secureEnclaveCheckEnabled = enabled
+        return config
+    }
+
+    public func withDeviceChangeDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.deviceChangeDetectionEnabled = enabled
         return config
     }
 

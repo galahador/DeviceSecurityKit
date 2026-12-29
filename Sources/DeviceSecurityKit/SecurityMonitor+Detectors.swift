@@ -79,7 +79,11 @@ extension SecurityMonitor {
             DetectorEntry(threat: .lockdownMode, enabled: cfg.lockdownModeDetectionEnabled,
                           check: { LockdownModeDetector.collectEvidence() }),
             DetectorEntry(threat: .clockRollback, enabled: cfg.clockRollbackDetectionEnabled,
-                          check: { ClockRollbackDetector.collectEvidence() })
+                          check: { ClockRollbackDetector.collectEvidence() }),
+            DetectorEntry(threat: .missingSecureEnclave, enabled: cfg.secureEnclaveCheckEnabled,
+                          check: { SecureEnclaveDetector.collectEvidence() }),
+            DetectorEntry(threat: .deviceChanged, enabled: cfg.deviceChangeDetectionEnabled,
+                          check: { DeviceChangeDetector.collectEvidence() })
         ]
     }
 }

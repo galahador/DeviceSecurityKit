@@ -2,36 +2,36 @@
 set -euo pipefail
 
 root="${0:A:h}/.."
-baseline="$root/api/DeviceSecurityKit.api.json"
-derived="$root/.build/api-dd"
+ref="${1:-origin/main}"
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 target="arm64-apple-ios16.0-simulator"
+work="$(mktemp -d)"
 
-xcodebuild build -scheme DeviceSecurityKit -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath "$derived" -quiet >/dev/null
+cleanup() {
+  git -C "$root" worktree remove --force "$work/base" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
-products="$derived/Build/Products/Debug-iphonesimulator"
-current="$(mktemp -t dsk-api).json"
+dump_api() {
+  local dir="$1" out="$2"
+  (cd "$dir" && xcodebuild build -scheme DeviceSecurityKit -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$work/dd-$(basename "$dir")" -quiet >/dev/null 2>&1)
+  xcrun swift-api-digester -dump-sdk -module DeviceSecurityKit -target "$target" -sdk "$sdk" \
+    -I "$work/dd-$(basename "$dir")/Build/Products/Debug-iphonesimulator" -o "$out" -avoid-location
+}
 
-xcrun swift-api-digester -dump-sdk -module DeviceSecurityKit -target "$target" -sdk "$sdk" \
-  -I "$products" -o "$current" -avoid-location
+git -C "$root" worktree add --detach "$work/base" "$ref" >/dev/null
+dump_api "$work/base" "$work/base.json"
+dump_api "$root" "$work/current.json"
 
-if [[ "${1:-}" == "--update" ]]; then
-  mkdir -p "$root/api"
-  cp "$current" "$baseline"
-  echo "API baseline updated: $baseline"
-  exit 0
-fi
-
-[[ -f "$baseline" ]] || { echo "Missing $baseline. Run scripts/check-api.sh --update first."; exit 1; }
-
-report="$(mktemp -t dsk-api-report)"
+report="$work/report.txt"
 xcrun swift-api-digester -diagnose-sdk -module DeviceSecurityKit -target "$target" -sdk "$sdk" \
-  -input-paths "$baseline" -input-paths "$current" -avoid-location -o "$report" 2>&1 || true
+  -input-paths "$work/base.json" -input-paths "$work/current.json" -avoid-location -o "$report" >/dev/null 2>&1 || true
 
 if grep -vE '^(/\*.*\*/)?$' "$report" | grep -q .; then
   cat "$report"
-  echo "Public API changed. If intended, run scripts/check-api.sh --update and note it in CHANGELOG.md."
+  echo "Public API differs from $ref. If intended, describe it in CHANGELOG.md and add the api-change label to the pull request."
   exit 1
 fi
-echo "Public API unchanged."
+echo "Public API unchanged against $ref."

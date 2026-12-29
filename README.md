@@ -949,6 +949,8 @@ DSK.shared.launch { $0.screenRecordingProvider = myCustomProvider }
 | Untrusted Install Source (opt-in) | 🟢 Low |
 | Lockdown Mode (opt-in) | 🟢 Low |
 | Clock Rollback (opt-in) | 🟢 Low |
+| Missing Secure Enclave (opt-in) | 🟡 Medium |
+| Device Changed (opt-in) | 🟢 Low |
 
 ---
 
@@ -1078,6 +1080,12 @@ The debugger threat combines these checks, each reported by name in the evidence
 Limits: timing, breakpoint, hardware-register, exception-port and ptrace checks are compiled out of Debug builds. They don't run on the simulator or on non-arm64 hardware. A debugger that uses none of these mechanisms is not seen, and an attacker with full control can patch any check. Use `ignoredChecks` to silence a single one.
 
 `withDebuggerDenyAttach(true)` applies `PT_DENY_ATTACH`, which asks the system to refuse later debugger attaches. It is off by default. If a debugger is already attached when it runs, the system may terminate your app, so enable it only if you accept that, and never test it from Xcode's Run in a Release build. It also turns on the `ptrace` check.
+
+### Secure Enclave and device change
+
+`withSecureEnclaveCheck(true)` reports `missingSecureEnclave` when the Secure Enclave is not available. Every device that runs iOS 16 has one, so this points at an emulated or spoofed environment. It is skipped on the simulator.
+
+`withDeviceChangeDetection(true)` reports `deviceChanged` when the app's data came from another device, for example after restoring a backup onto a new phone. DSK keeps an install marker in `UserDefaults` (which travels in backups) and a matching ID in a this-device-only keychain item (which does not). A marker without its keychain item means the data moved. A first launch, and a reinstall on the same device, are not reported. When it fires, DSK also rotates its install identity, report signing key and App Attest key, so your backend must treat the phone as a new device and re-register it.
 
 ### Ignoring a single check
 

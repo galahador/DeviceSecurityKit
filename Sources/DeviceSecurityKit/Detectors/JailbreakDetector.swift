@@ -131,9 +131,7 @@ final class JailbreakDetector {
                     found.append(Constants.prebootPathEvidence(path))
                 }
             }
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-               let fileType = attrs[.type] as? FileAttributeType,
-               fileType == .typeSymbolicLink {
+            if isSymbolicLink(path) {
                 found.append(Constants.symbolicLink(path))
             }
         }
@@ -228,19 +226,12 @@ final class JailbreakDetector {
     }
     
     private static func checkSymbolicLinks() -> Bool {
-        for path in filesystemPaths {
-            do {
-                let attributes = try FileManager.default.attributesOfItem(atPath: path)
-                if let fileType = attributes[.type] as? FileAttributeType,
-                   fileType == .typeSymbolicLink {
-                    return true
-                }
-            } catch {
-                continue
-            }
-        }
-        
-        return false
+        return filesystemPaths.contains { isSymbolicLink($0) }
+    }
+
+    static func isSymbolicLink(_ path: String) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 1)
+        return readlink(path, &buffer, buffer.count) >= 0
     }
     
     private static func checkSuspiciousEnvironmentVars() -> Bool {

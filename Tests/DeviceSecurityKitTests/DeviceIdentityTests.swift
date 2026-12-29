@@ -125,4 +125,64 @@ final class DeviceIdentityTests: XCTestCase {
         XCTAssertNil(try report.identity())
         XCTAssertFalse(report.isIdentityConsistent())
     }
+
+    func testInstallChange_firstLaunchIsNotADeviceChange() throws {
+        let identity = makeIdentity()
+        XCTAssertEqual(try identity.installChange(), .firstLaunch)
+        XCTAssertNil(DeviceChangeDetector.collectEvidence(identity: identity))
+    }
+
+    func testInstallChange_consistentRelaunchReportsNone() throws {
+        _ = try makeIdentity().binding()
+        let relaunched = makeIdentity()
+        XCTAssertEqual(try relaunched.installChange(), .none)
+        XCTAssertEqual(rotations, 0)
+    }
+
+    func testInstallChange_markerWithoutKeychainMeansMovedToNewDevice() throws {
+        marker = "restored-from-backup"
+        let identity = makeIdentity()
+        XCTAssertEqual(try identity.installChange(), .movedToNewDevice)
+        XCTAssertEqual(DeviceChangeDetector.collectEvidence(identity: identity), ["installMovedToNewDevice"])
+        XCTAssertEqual(rotations, 1)
+        XCTAssertEqual(try identity.installChange(), .movedToNewDevice)
+        XCTAssertEqual(rotations, 1)
+    }
+
+    func testInstallChange_keychainWithoutMarkerIsAReinstallNotADeviceChange() throws {
+        keychain = "left-over-from-previous-install"
+        let identity = makeIdentity()
+        XCTAssertEqual(try identity.installChange(), .reinstalled)
+        XCTAssertNil(DeviceChangeDetector.collectEvidence(identity: identity))
+    }
+
+    func testInstallChange_differentMarkerAndKeychainIsInconsistent() throws {
+        marker = "a"
+        keychain = "b"
+        let identity = makeIdentity()
+        XCTAssertEqual(DeviceChangeDetector.collectEvidence(identity: identity), ["installIdentityInconsistent"])
+    }
+
+    func testInstallChange_unavailableKeychainReportsNothing() {
+        keychainUnavailable = true
+        XCTAssertNil(DeviceChangeDetector.collectEvidence(identity: makeIdentity()))
+    }
+
+    func testSecureEnclaveDetector_reportsOnlyWhenUnavailableOnDevice() {
+#if targetEnvironment(simulator)
+        XCTAssertNil(SecureEnclaveDetector.collectEvidence(isAvailable: false))
+#else
+        XCTAssertEqual(SecureEnclaveDetector.collectEvidence(isAvailable: false), ["secureEnclaveUnavailable"])
+        XCTAssertNil(SecureEnclaveDetector.collectEvidence(isAvailable: true))
+#endif
+    }
+
+    func testNewSignals_areOffByDefaultAndOnInAll() {
+        XCTAssertFalse(DeviceSecurityConfiguration.default.deviceChangeDetectionEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.secureEnclaveCheckEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.deviceChangeDetectionEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.secureEnclaveCheckEnabled)
+        XCTAssertEqual(SecurityThreat.missingSecureEnclave.severity, .medium)
+        XCTAssertEqual(SecurityThreat.deviceChanged.severity, .low)
+    }
 }

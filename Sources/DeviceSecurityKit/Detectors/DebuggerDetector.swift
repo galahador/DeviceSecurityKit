@@ -147,6 +147,7 @@ final class DebuggerDetector {
     }
     
     public static func getDetectionResults() -> [String: Bool] {
+        let hardware = checkHardwareDebugRegisters()
         return [
             Constants.methodSysctl: checkDebuggerWithSysctl(),
             Constants.methodPtrace: checkDebuggerWithPtrace(),
@@ -154,8 +155,8 @@ final class DebuggerDetector {
             Constants.methodEnvironment: checkDebuggerEnvironment(),
             Constants.methodTiming: checkTimingAnalysis(),
             Constants.methodBreakpoint: checkBreakpointDetection(),
-            Constants.methodHardwareBreakpoint: checkHardwareDebugRegisters().breakpoint,
-            Constants.methodHardwareWatchpoint: checkHardwareDebugRegisters().watchpoint,
+            Constants.methodHardwareBreakpoint: hardware.breakpoint,
+            Constants.methodHardwareWatchpoint: hardware.watchpoint,
             Constants.methodExceptionPorts: checkExceptionPorts()
         ]
     }

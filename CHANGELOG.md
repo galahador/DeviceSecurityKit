@@ -20,7 +20,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - DSK's own integrity check covers about 30 entry points (before about 16), including the functions the monitor actually calls, the scoring and decision engines and the new signals, and now looks for an inline-hook trampoline (`ldr x16/x17, <literal>; br x16/x17`) at the start of each one on arm64 devices.
 - `flagDetectorTimeouts` / `withFlagDetectorTimeouts(_:)` (off by default): a detector that times out or is still running from the previous cycle is reported as its threat with `detectorTimedOut` evidence, so stalling a check can no longer hide a threat. It can be silenced with `ignoredChecks`.
 - Dopamine detection: the loaded dyld's `LC_UUID` starting with `DOPA` marks a Dopamine-patched dynamic linker, which stays visible when Dopamine's hide mode removes `/var/jb`. Reported as `dopamineDyldMarker` under the jailbreak threat.
-- `scripts/check-api.sh` and a CI step that fail on public API changes against `api/DeviceSecurityKit.api.json`.
+- `scripts/check-api.sh <ref>` and a CI step that fail a pull request when its public API differs from its base branch (skip with the `api-change` label).
+- A `PrivacyInfo.xcprivacy` privacy manifest for the system APIs DSK uses: `UserDefaults`, system boot time and file timestamps.
+- Symlink detection no longer reads file timestamps outside the app (it uses `readlink`).
+- `missingSecureEnclave` (medium) and `deviceChanged` (low) signals, off by default and on in `.all`. Builders: `withSecureEnclaveCheck`, `withDeviceChangeDetection`. `deviceChanged` reports app data that was restored or migrated from another device (the install marker came along in a backup, but the this-device-only keychain item did not) or an inconsistent install identity. A first launch or a reinstall on the same device is not reported. Detecting it rotates the install identity, signing key and App Attest key, as `DeviceIdentity` already does on the next signed report.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed

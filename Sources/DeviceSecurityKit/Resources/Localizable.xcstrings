@@ -506,6 +506,28 @@
           }
         }
       }
+    },
+    "Secure Enclave is not available on this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure Enclave is not available on this device"
+          }
+        }
+      }
+    },
+    "App data was moved from another device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App data was moved from another device"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

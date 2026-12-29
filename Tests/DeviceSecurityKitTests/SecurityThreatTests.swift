@@ -48,7 +48,8 @@ final class SecurityThreatTests: XCTestCase {
             .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered,
             .repackaged, .screenshotTaken, .dylibInjection, .mdmDetected, .clipboardExfiltration,
             .externalDisplayConnected, .thirdPartyKeyboardActive,
-            .untrustedInstall, .lockdownMode, .clockRollback
+            .untrustedInstall, .lockdownMode, .clockRollback,
+            .missingSecureEnclave, .deviceChanged
         ]
         if let legacy = SecurityThreat(rawValue: "noThreat") {
             expectedThreats.insert(legacy)

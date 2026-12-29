@@ -138,3 +138,18 @@ final class SignalsTests: XCTestCase {
         XCTAssertFalse(DeviceSecurityConfiguration.default.installSourceCheckEnabled)
     }
 }
+
+final class SymlinkTests: XCTestCase {
+    func testIsSymbolicLink_distinguishesLinksFilesAndMissingPaths() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("file")
+        let link = dir.appendingPathComponent("link")
+        try Data().write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertTrue(JailbreakDetector.isSymbolicLink(link.path))
+        XCTAssertFalse(JailbreakDetector.isSymbolicLink(file.path))
+        XCTAssertFalse(JailbreakDetector.isSymbolicLink(dir.appendingPathComponent("missing").path))
+    }
+}

@@ -33,6 +33,8 @@ public enum SecurityStatus: Equatable, Sendable {
     case untrustedInstall
     case lockdownMode
     case clockRollback
+    case missingSecureEnclave
+    case deviceChanged
     case compromised
 
     public var isSecure: Bool {
@@ -91,6 +93,10 @@ public enum SecurityStatus: Equatable, Sendable {
             return String(localized: "Lockdown Mode is enabled", bundle: .module)
         case .clockRollback:
             return String(localized: "Device clock was changed", bundle: .module)
+        case .missingSecureEnclave:
+            return String(localized: "Secure Enclave is not available on this device", bundle: .module)
+        case .deviceChanged:
+            return String(localized: "App data was moved from another device", bundle: .module)
         case .compromised:
             return String(localized: "Device is compromised", bundle: .module)
         }

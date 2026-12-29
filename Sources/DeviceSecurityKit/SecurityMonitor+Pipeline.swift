@@ -240,6 +240,7 @@ extension SecurityMonitor {
         if result.isScreenRecorded          { return .screenRecording }
         // Medium
         if result.isEmulator                { return .emulator }
+        if result.isSecureEnclaveMissing    { return .missingSecureEnclave }
         if result.isVPNDetected              { return .vpnDetected }
         if result.isProxyDetected            { return .proxyDetected }
         if result.isScreenshotTaken         { return .screenshotTaken }
@@ -251,6 +252,7 @@ extension SecurityMonitor {
         if result.isUntrustedInstall        { return .untrustedInstall }
         if result.isClockRolledBack         { return .clockRollback }
         if result.isLockdownMode            { return .lockdownMode }
+        if result.isDeviceChanged           { return .deviceChanged }
         
         return .compromised
     }
