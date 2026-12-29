@@ -8,7 +8,6 @@
 import XCTest
 @testable import DeviceSecurityKit
 
-@available(iOS 15.0, *)
 @MainActor
 final class DSKObservableTests: XCTestCase {
 

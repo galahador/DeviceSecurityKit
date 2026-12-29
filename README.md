@@ -797,7 +797,7 @@ All user-facing strings — `SecurityThreat.description`, `ThreatSeverity.descri
 
 | Requirement | Version |
 |-------------|----------|
-| iOS | 15.0+ |
+| iOS | 16.0+ |
 | visionOS | 1.0+ |
 | Swift | 5.9+ |
 | Xcode | 15.0+ |

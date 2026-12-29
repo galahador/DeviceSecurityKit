@@ -203,27 +203,22 @@ public final class DSK: DSKClient, @unchecked Sendable {
     
     // MARK: - Async
     
-    @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await monitor.performCheckAsync()
     }
     
-    @available(iOS 15.0, *)
     public func isSecureAsync() async -> Bool {
         await monitor.isSecureAsync()
     }
     
-    @available(iOS 15.0, *)
     public func attest(challengeHash: Data) async throws -> Data {
         try await AttestationDetector.attest(challengeHash: challengeHash)
     }
     
-    @available(iOS 15.0, *)
     public func attestKey(challengeHash: Data) async throws -> AttestationResult {
         try await AttestationDetector.attestKey(challengeHash: challengeHash)
     }
     
-    @available(iOS 15.0, *)
     public func generateAssertion(clientDataHash: Data) async throws -> AssertionResult {
         try await AttestationDetector.generateAssertion(clientDataHash: clientDataHash)
     }
@@ -238,18 +233,15 @@ public final class DSK: DSKClient, @unchecked Sendable {
         try DeviceIdentity.shared.sign(performCheck(), nonce: nonce)
     }
     
-    @available(iOS 15.0, *)
     public func attestDevice(serverNonce: Data) async throws -> BoundAttestation {
         try await DeviceIdentity.shared.attest(serverNonce: serverNonce)
     }
     
     // MARK: - AsyncStream
-    @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
         monitor.threatEvents
     }
     
-    @available(iOS 15.0, *)
     public var statusUpdates: AsyncStream<SecurityStatus> {
         monitor.statusUpdates
     }

@@ -55,9 +55,7 @@ public protocol DSKClient: AnyObject {
 
     var lastDetectorDiagnostics: [String: DetectorDiagnostic] { get }
 
-    @available(iOS 15.0, *)
     var threatEvents: AsyncStream<ThreatEvent> { get }
 
-    @available(iOS 15.0, *)
     var statusUpdates: AsyncStream<SecurityStatus> { get }
 }

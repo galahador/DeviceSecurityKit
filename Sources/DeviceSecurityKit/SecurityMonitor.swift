@@ -388,7 +388,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     // MARK: - Async
 
-    @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -402,13 +401,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
     }
 
-    @available(iOS 15.0, *)
     public func isSecureAsync() async -> Bool {
         await performCheckAsync().isSecure
     }
 
     // MARK: - AsyncStream
-    @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
         let id = UUID()
         return AsyncStream { continuation in
@@ -419,7 +416,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
     }
 
-    @available(iOS 15.0, *)
     public var statusUpdates: AsyncStream<SecurityStatus> {
         let id = UUID()
         return AsyncStream { continuation in

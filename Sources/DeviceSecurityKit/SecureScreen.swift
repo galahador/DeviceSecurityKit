@@ -8,7 +8,6 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-@available(iOS 15.0, *)
 public struct SecureScreenModifier<Overlay: View>: ViewModifier {
     @StateObject private var observable: DSKObservable
     private let overlay: Overlay
@@ -33,7 +32,6 @@ public struct SecureScreenModifier<Overlay: View>: ViewModifier {
     }
 }
 
-@available(iOS 15.0, *)
 extension View {
     public func secureScreen<Overlay: View>(
         dsk: DSK = .shared,

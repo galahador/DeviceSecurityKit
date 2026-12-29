@@ -95,7 +95,8 @@ internal struct InstallIdentityStore {
                 var result: AnyObject?
                 let status = SecItemCopyMatching(request as CFDictionary, &result)
                 if status == errSecItemNotFound { return .missing }
-                guard status == errSecSuccess, let data = result as? Data, let id = String(data: data, encoding: .utf8) else { return .unavailable }
+                guard status == errSecSuccess else { return .unavailable }
+                guard let data = result as? Data, let id = String(data: data, encoding: .utf8) else { return .missing }
                 return .found(id)
             },
             saveKeychainID: { id in
@@ -163,7 +164,6 @@ public final class DeviceIdentity: @unchecked Sendable {
         return report
     }
 
-    @available(iOS 15.0, *)
     public func attest(serverNonce: Data) async throws -> BoundAttestation {
         let binding = try binding()
         let result = try await AttestationDetector.attestKey(challengeHash: binding.attestationChallenge(serverNonce: serverNonce))
