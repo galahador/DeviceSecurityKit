@@ -80,6 +80,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var historyEvents: [ThreatEvent] = []
         var callbackEvents: [ThreatEvent] = []
         var currentThreats: [SecurityThreat] = []
+        var confirmedThreats: Set<SecurityThreat> = []
         var statusHandler: ((SecurityStatus) -> Void)?
         var threatHandler: ((SecurityThreat) -> Void)?
         var threatEventHandler: ((ThreatEvent) -> Void)?

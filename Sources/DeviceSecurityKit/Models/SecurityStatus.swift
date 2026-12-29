@@ -35,6 +35,7 @@ public enum SecurityStatus: Equatable, Sendable {
     case clockRollback
     case missingSecureEnclave
     case deviceChanged
+    case automationDetected
     case compromised
 
     public var isSecure: Bool {
@@ -97,6 +98,8 @@ public enum SecurityStatus: Equatable, Sendable {
             return String(localized: "Secure Enclave is not available on this device", bundle: .module)
         case .deviceChanged:
             return String(localized: "App data was moved from another device", bundle: .module)
+        case .automationDetected:
+            return String(localized: "UI automation framework detected", bundle: .module)
         case .compromised:
             return String(localized: "Device is compromised", bundle: .module)
         }

@@ -115,6 +115,31 @@ final class SensitiveMethodTests: XCTestCase {
         @objc class func classSecret() -> Bool { true }
     }
 
+    override func setUp() {
+        super.setUp()
+        SensitiveMethodDetector.resetBaseline()
+    }
+
+    func testBaseline_firstSightRecordsAndLaterChangeIsReported() {
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 100))
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 100))
+        XCTAssertTrue(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 200))
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.other", address: 200))
+    }
+
+    func testCollectEvidence_replacedImplementationIsReportedEvenInTrustedImage() {
+        let image = Bundle(for: Self.self).executablePath.map { ($0 as NSString).lastPathComponent } ?? "xctest"
+        let method = SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret", allowedImages: [image])
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence([method]).isEmpty)
+        guard let cls = NSClassFromString("DSKSensitiveProbe"),
+              let original = class_getInstanceMethod(cls, NSSelectorFromString("secret")) else { return XCTFail() }
+        let originalIMP = method_getImplementation(original)
+        let replacement: @convention(block) (AnyObject) -> Bool = { _ in false }
+        method_setImplementation(original, imp_implementationWithBlock(replacement))
+        defer { method_setImplementation(original, originalIMP) }
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence([method]).contains { $0.hasPrefix("sensitiveMethodChanged") })
+    }
+
     func testIsHooked_unresolvedImageIsHooked() {
         XCTAssertTrue(SensitiveMethodDetector.isHooked(imagePath: nil, appExecutable: "/app", allowedImages: []))
     }

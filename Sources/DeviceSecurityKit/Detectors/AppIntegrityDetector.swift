@@ -16,6 +16,11 @@ final class AppIntegrityDetector {
 
     // MARK: - Public
 
+    static func bundleIdentifierMismatch(expected: String?, actual: String?) -> Bool {
+        guard let expected, !expected.isEmpty else { return false }
+        return actual != expected
+    }
+
     public static func isIntegrityCompromised(expectedTeamID: String? = nil) -> Bool {
         return checkCodeSignaturePresence()
             || checkCodeResourcesHashes()

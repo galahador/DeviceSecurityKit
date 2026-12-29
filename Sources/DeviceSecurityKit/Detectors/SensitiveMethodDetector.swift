@@ -35,25 +35,46 @@ internal enum SensitiveMethodDetector {
         return !allowedImages.contains { imagePath.contains($0) }
     }
 
+    private static let baseline = LockedState<[String: UInt]>([:])
+
+    static func resetBaseline() {
+        baseline.withLock { $0.removeAll() }
+    }
+
+    static func hasChangedSinceBaseline(label: String, address: UInt) -> Bool {
+        baseline.withLock { known in
+            guard let previous = known[label] else {
+                known[label] = address
+                return false
+            }
+            return previous != address
+        }
+    }
+
     static func collectEvidence(_ methods: [SensitiveMethod]) -> [String] {
-        methods.compactMap { method in
+        methods.flatMap { method -> [String] in
             guard let cls = NSClassFromString(method.className) else {
                 logger.warning("Sensitive method class not found: \(SecurityLogger.redact(method.className))")
-                return nil
+                return []
             }
             guard let target: AnyClass = method.isClassMethod ? object_getClass(cls) : cls,
                   let found = class_getInstanceMethod(target, NSSelectorFromString(method.selector)) else {
                 logger.warning("Sensitive method not found: \(SecurityLogger.redact(method.label))")
-                return nil
+                return []
             }
             let pointer = unsafeBitCast(method_getImplementation(found), to: UnsafeRawPointer.self)
+            var evidence: [String] = []
             var info = Dl_info()
             let image = dladdr(pointer, &info) != 0 ? info.dli_fname.map { String(cString: $0) } : nil
-            guard isHooked(imagePath: image, appExecutable: Bundle.main.executablePath, allowedImages: method.allowedImages) else {
-                return nil
+            if isHooked(imagePath: image, appExecutable: Bundle.main.executablePath, allowedImages: method.allowedImages) {
+                logger.warning("Sensitive method implementation moved: \(SecurityLogger.redact(method.label))")
+                evidence.append("sensitiveMethodHooked(\"\(method.label)\")")
             }
-            logger.warning("Sensitive method implementation moved: \(SecurityLogger.redact(method.label))")
-            return "sensitiveMethodHooked(\"\(method.label)\")"
+            if hasChangedSinceBaseline(label: method.label, address: UInt(bitPattern: pointer)) {
+                logger.warning("Sensitive method implementation changed since first check: \(SecurityLogger.redact(method.label))")
+                evidence.append("sensitiveMethodChanged(\"\(method.label)\")")
+            }
+            return evidence
         }
     }
 }

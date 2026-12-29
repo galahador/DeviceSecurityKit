@@ -116,6 +116,10 @@ public struct SecurityResult: Equatable, Codable, Sendable {
         return threats.contains(.missingSecureEnclave)
     }
 
+    public var isAutomationDetected: Bool {
+        return threats.contains(.automationDetected)
+    }
+
     public var isDeviceChanged: Bool {
         return threats.contains(.deviceChanged)
     }
@@ -200,6 +204,20 @@ public struct SecurityResult: Equatable, Codable, Sendable {
 
 // MARK: - Risk Level
 
+public struct RiskThresholds: Hashable, Sendable {
+    public var low: Double
+    public var medium: Double
+    public var high: Double
+
+    public init(low: Double = 0.25, medium: Double = 0.50, high: Double = 0.75) {
+        self.low = low
+        self.medium = medium
+        self.high = high
+    }
+
+    public static let standard = RiskThresholds()
+}
+
 public enum RiskLevel: Int, Codable, Comparable, Sendable, CustomStringConvertible {
     case none = 0
     case low = 1
@@ -207,17 +225,16 @@ public enum RiskLevel: Int, Codable, Comparable, Sendable, CustomStringConvertib
     case high = 3
     case critical = 4
     
-    public init(score: Double) {
-        switch score {
-        case ...0.0:
+    public init(score: Double, thresholds: RiskThresholds = .standard) {
+        if score <= 0 {
             self = .none
-        case ..<0.25:
+        } else if score < thresholds.low {
             self = .low
-        case ..<0.50:
+        } else if score < thresholds.medium {
             self = .medium
-        case ..<0.75:
+        } else if score < thresholds.high {
             self = .high
-        default:
+        } else {
             self = .critical
         }
     }

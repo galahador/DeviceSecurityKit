@@ -951,6 +951,7 @@ DSK.shared.launch { $0.screenRecordingProvider = myCustomProvider }
 | Clock Rollback (opt-in) | 🟢 Low |
 | Missing Secure Enclave (opt-in) | 🟡 Medium |
 | Device Changed (opt-in) | 🟢 Low |
+| UI Automation (opt-in) | 🟡 Medium |
 
 ---
 
@@ -1086,6 +1087,35 @@ Limits: timing, breakpoint, hardware-register, exception-port and ptrace checks 
 `withSecureEnclaveCheck(true)` reports `missingSecureEnclave` when the Secure Enclave is not available. Every device that runs iOS 16 has one, so this points at an emulated or spoofed environment. It is skipped on the simulator.
 
 `withDeviceChangeDetection(true)` reports `deviceChanged` when the app's data came from another device, for example after restoring a backup onto a new phone. DSK keeps an install marker in `UserDefaults` (which travels in backups) and a matching ID in a this-device-only keychain item (which does not). A marker without its keychain item means the data moved. A first launch, and a reinstall on the same device, are not reported. When it fires, DSK also rotates its install identity, report signing key and App Attest key, so your backend must treat the phone as a new device and re-register it.
+
+### Attested reports
+
+```swift
+let attested = try await DSK.shared.attestedReport(serverNonce: challenge)
+// send attested.report, attested.keyId and attested.assertion to your backend
+```
+
+`challenge` is 16 or more random bytes your server issued once. It becomes the report's `nonce` (Base64). The assertion is an App Attest assertion over `SHA256(report.payload)`. Your server must: check the challenge is unknown-to-expired-or-used, verify the assertion against the attested key for `keyId` (Apple's "Validating apps that connect to your server"), recompute `SHA256(payload)` and compare, check `payload.nonce`, then check the report's own signature. It needs a key that was attested earlier with `attestKey`. Without that, the call throws `AttestationError.noAttestedKey`.
+
+### Scoring and confirmed countermeasures
+
+`RiskContext(confidencePolicy: ConfidencePolicy(threatWeights:, evidenceWeights:), thresholds: RiskThresholds(...))` changes how much each threat or each kind of evidence counts and where the risk levels start. Evidence overrides match by prefix (`"suspiciousPath("`), the longest prefix wins, and values are clamped to 0...1.
+
+`Countermeasure(trigger: .confirmed(minimumSeverity: .critical))` runs only when the threat has at least one strong piece of evidence (a confidence of 0.8 or more with the standard policy). A lone `urlSchemeResponds` is not enough. Termination is still not a security boundary: anyone who can hook your app can remove the call.
+
+### More signals
+
+- `withDecryptedAppCheck(true)`: an App Store or TestFlight binary that is not FairPlay-encrypted (a dumped and re-signed copy).
+- `withAllowedInstallSources([.appStore, .testFlight, .adHocOrEnterprise])` and `withExpectedBundleID("com.example.app")`.
+- `withAutomationDetection(true)`: WebDriverAgent or XCTest present in the process. It fires under XCTest, so keep it off in test targets.
+- `withRWXMemoryCheck(true)`: memory that is readable, writable and executable. Apps that use JIT will trigger it.
+- Frida threads (`gum-js-loop`, `pool-frida`) and `DYLD_FORCE_FLAT_NAMESPACE` are checked automatically.
+
+See [docs/MASVS.md](docs/MASVS.md) for how this maps to the OWASP MASVS.
+
+### Validation report
+
+`DSK.shared.validationReport()` shows per detector whether it fired, its evidence and timing, and `cleanDeviceViolations` for threats that must not fire on a stock device. See [docs/VALIDATION.md](docs/VALIDATION.md) for the clean-baseline table and a device test runbook.
 
 ### Ignoring a single check
 

@@ -6,6 +6,8 @@
 //
 
 import XCTest
+import CryptoKit
+import Darwin
 @testable import DeviceSecurityKit
 
 final class SignalsTests: XCTestCase {
@@ -40,6 +42,27 @@ final class SignalsTests: XCTestCase {
         XCTAssertTrue(InstallSource.testFlight.isTrusted)
         XCTAssertFalse(InstallSource.trollStore.isTrusted)
         XCTAssertFalse(InstallSource.development.isTrusted)
+    }
+
+    func testInstallSource_allowListControlsWhatIsReported() {
+        XCTAssertNotNil(InstallSourceDetector.evidence(for: .adHocOrEnterprise, allowed: [.appStore, .testFlight]))
+        XCTAssertNil(InstallSourceDetector.evidence(for: .adHocOrEnterprise, allowed: [.appStore, .testFlight, .adHocOrEnterprise]))
+        XCTAssertNil(InstallSourceDetector.evidence(for: .appStore, allowed: [.appStore]))
+        XCTAssertNotNil(InstallSourceDetector.evidence(for: .appStore, allowed: [.testFlight]))
+        XCTAssertNil(InstallSourceDetector.evidence(for: .simulator, allowed: []))
+    }
+
+    func testBundleIdentifierMismatch() {
+        XCTAssertFalse(AppIntegrityDetector.bundleIdentifierMismatch(expected: nil, actual: "a.b"))
+        XCTAssertFalse(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: "a.b"))
+        XCTAssertTrue(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: "a.c"))
+        XCTAssertTrue(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: nil))
+    }
+
+    func testMonitorReportsBundleIdentifierMismatchUnderAppIntegrity() {
+        let config = DeviceSecurityConfiguration.disabled.withAppIntegrityCheck(true).withExpectedBundleID("not.this.app")
+        let result = SecurityMonitor(configuration: config).performCheck()
+        XCTAssertTrue(result.evidence(for: .appIntegrity).contains("bundleIdentifierMismatch"))
     }
 
     func testLockdownMode_readsDefaultsFlag() {
@@ -151,5 +174,364 @@ final class SymlinkTests: XCTestCase {
         XCTAssertTrue(JailbreakDetector.isSymbolicLink(link.path))
         XCTAssertFalse(JailbreakDetector.isSymbolicLink(file.path))
         XCTAssertFalse(JailbreakDetector.isSymbolicLink(dir.appendingPathComponent("missing").path))
+    }
+}
+
+final class ConfirmedTriggerTests: XCTestCase {
+
+    func testConfirmedTrigger_needsConfirmationAndSeverity() {
+        let countermeasure = Countermeasure(trigger: .confirmed(minimumSeverity: .critical)) { _ in }
+        XCTAssertTrue(countermeasure.matches(.jailbreak, confirmed: [.jailbreak]))
+        XCTAssertFalse(countermeasure.matches(.jailbreak, confirmed: []))
+        XCTAssertFalse(countermeasure.matches(.vpnDetected, confirmed: [.vpnDetected]))
+        XCTAssertFalse(countermeasure.matches(.jailbreak))
+    }
+
+    func testOtherTriggersIgnoreConfirmation() {
+        let countermeasure = Countermeasure(trigger: .anyThreat) { _ in }
+        XCTAssertTrue(countermeasure.matches(.vpnDetected, confirmed: []))
+    }
+
+    func testMonitorFiresConfirmedCountermeasureOnlyForStrongEvidence() {
+        struct Weak: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["urlSchemeResponds(\"cydia://\")"] } }
+        struct Strong: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["forkSucceeded"] } }
+        let fired = LockedState<[SecurityThreat]>([])
+        func run(_ detector: any Detector) -> [SecurityThreat] {
+            fired.withLock { $0.removeAll() }
+            let monitor = SecurityMonitor(configuration: .disabled, detectors: [detector])
+            monitor.addCountermeasure(Countermeasure(trigger: .confirmed(minimumSeverity: .critical), throttled: false) { threat in
+                fired.withLock { $0.append(threat) }
+            })
+            _ = monitor.performCheck()
+            let done = expectation(description: "main")
+            DispatchQueue.main.async { done.fulfill() }
+            wait(for: [done], timeout: 2)
+            return fired.withLock { $0 }
+        }
+        XCTAssertTrue(run(Weak()).isEmpty)
+        XCTAssertEqual(run(Strong()), [.jailbreak])
+    }
+}
+
+final class FridaThreadTests: XCTestCase {
+    func testFridaThreadNames() {
+        XCTAssertTrue(FridaDetector.isFridaThreadName("gum-js-loop"))
+        XCTAssertTrue(FridaDetector.isFridaThreadName("pool-frida"))
+        XCTAssertFalse(FridaDetector.isFridaThreadName("com.apple.main-thread"))
+        XCTAssertFalse(FridaDetector.isFridaThreadName("gmain"))
+        XCTAssertFalse(FridaDetector.isFridaThreadName(""))
+    }
+
+    func testThreadEvidence_cleanProcessHasNone() {
+        XCTAssertTrue(FridaDetector.fridaThreadEvidence().isEmpty)
+    }
+
+    func testForceFlatNamespace_notSetInTests() {
+        XCTAssertFalse(DylibInjectionDetector.forceFlatNamespaceSet())
+    }
+}
+
+final class EncryptionTests: XCTestCase {
+    func testEvidence_onlyForStoreBuildsWithCryptIDZero() {
+        XCTAssertEqual(ExecutableEncryptionDetector.evidence(cryptID: 0, source: .appStore), ["executableNotEncrypted"])
+        XCTAssertEqual(ExecutableEncryptionDetector.evidence(cryptID: 0, source: .testFlight), ["executableNotEncrypted"])
+        XCTAssertNil(ExecutableEncryptionDetector.evidence(cryptID: 1, source: .appStore))
+        XCTAssertNil(ExecutableEncryptionDetector.evidence(cryptID: nil, source: .appStore))
+        XCTAssertNil(ExecutableEncryptionDetector.evidence(cryptID: 0, source: .development))
+        XCTAssertNil(ExecutableEncryptionDetector.evidence(cryptID: 0, source: .trollStore))
+        XCTAssertNil(ExecutableEncryptionDetector.evidence(cryptID: 0, source: .simulator))
+    }
+
+    func testMainExecutableParsing_doesNotCrashAndIsUnencryptedOffDevice() {
+        let cryptID = ExecutableEncryptionDetector.mainExecutableCryptID()
+        XCTAssertTrue(cryptID == nil || cryptID == 0 || cryptID == 1)
+    }
+
+    func testSourceNotAStoreBuildReportsNothing() {
+        XCTAssertNil(ExecutableEncryptionDetector.collectEvidence())
+    }
+
+    func testCheckIsOffByDefaultAndOnInAll() {
+        XCTAssertFalse(DeviceSecurityConfiguration.default.decryptedAppCheckEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.decryptedAppCheckEnabled)
+    }
+}
+
+final class ValidationReportTests: XCTestCase {
+
+    private struct Fixed: Detector {
+        let threat: SecurityThreat
+        let evidence: [String]?
+        func run() -> [String]? { evidence }
+    }
+
+    func testReport_listsFiredCleanAndFlagsBaselineViolations() {
+        let monitor = SecurityMonitor(detectors: [
+            Fixed(threat: .jailbreak, evidence: ["suspiciousPath(\"/var/jb\")", "urlSchemeResponds(\"sileo://\")"]),
+            Fixed(threat: .vpnDetected, evidence: ["vpnConnectionActive"]),
+            Fixed(threat: .fridaDetected, evidence: nil)
+        ])
+        let report = monitor.validationReport()
+        XCTAssertEqual(Set(report.firedThreats), [.jailbreak, .vpnDetected])
+        XCTAssertEqual(report.cleanDeviceViolations, [.jailbreak])
+        XCTAssertTrue(report.firedChecks.contains("jailbreak.suspiciousPath"))
+        XCTAssertTrue(report.firedChecks.contains("jailbreak.urlSchemeResponds"))
+        XCTAssertTrue(report.text.contains("jailbreak: FIRED"))
+        XCTAssertTrue(report.text.contains("fridaDetected: clean"))
+    }
+
+    func testReport_marksDisabledBuiltInDetectorsAsOff() {
+        let report = SecurityMonitor(configuration: .jailbreakOnly).validationReport()
+        XCTAssertFalse(report.detectors.first { $0.threat == .debugger }!.enabled)
+        XCTAssertTrue(report.detectors.first { $0.threat == .jailbreak }!.enabled)
+        XCTAssertTrue(report.text.contains("debugger: off"))
+    }
+
+    func testReport_stockSimulatorProcessHasNoBaselineViolations() {
+        let report = SecurityMonitor(configuration: .production).validationReport()
+        XCTAssertTrue(report.cleanDeviceViolations.isEmpty, "unexpected: \(report.cleanDeviceViolations) \(report.text)")
+    }
+}
+
+final class ScoringTableTests: XCTestCase {
+
+    func testSingleSignalScoresAreLocked() {
+        let table: [(SecurityThreat, String, Double, ThreatVerdict)] = [
+            (.jailbreak, "forkSucceeded", 0.95, .confirmed),
+            (.jailbreak, "dopamineDyldMarker", 0.95, .confirmed),
+            (.jailbreak, "sandboxEscapeWritable(\"/private/x\")", 0.9, .confirmed),
+            (.jailbreak, "antiDetectionTool(\"x\")", 0.8, .confirmed),
+            (.jailbreak, "prebootPath(\"/x\")", 0.7, .suspicious),
+            (.jailbreak, "suspiciousPath(\"/x\")", 0.6, .suspicious),
+            (.jailbreak, "symbolicLink(\"/x\")", 0.6, .suspicious),
+            (.jailbreak, "urlSchemeResponds(\"cydia://\")", 0.5, .suspicious),
+            (.jailbreak, "envVar(\"X\")", 0.4, .suspicious),
+            (.fridaDetected, "fridaGadget", 0.95, .confirmed),
+            (.fridaDetected, "fridaServerFilesystemArtifact(\"/x\")", 0.9, .confirmed),
+            (.fridaDetected, "fridaThread(\"gum-js-loop\")", 0.9, .confirmed),
+            (.fridaDetected, "fridaSymbol(\"x\")", 0.85, .confirmed),
+            (.fridaDetected, "loadedLibrary(\"x\")", 0.8, .confirmed),
+            (.fridaDetected, "openPort(27042)", 0.4, .suspicious),
+            (.dylibInjection, "unexpectedLoadCommand(\"x\")", 0.9, .confirmed),
+            (.dylibInjection, "injectedImage(\"x\")", 0.8, .confirmed),
+            (.dylibInjection, "envVar(\"x\")", 0.5, .suspicious)
+        ]
+        for (threat, evidence, score, verdict) in table {
+            let result = SecurityResult(threats: [threat], evidence: [threat: [evidence]])
+            let confidence = result.confidence(for: threat)
+            XCTAssertEqual(confidence?.score ?? -1, score, accuracy: 0.0001, "\(threat) \(evidence)")
+            XCTAssertEqual(confidence?.verdict, verdict, "\(threat) \(evidence)")
+        }
+    }
+
+    func testPolicyCanOverrideThreatAndEvidenceWeights() {
+        let result = SecurityResult(threats: [.jailbreak], evidence: [.jailbreak: ["urlSchemeResponds(\"cydia://\")"]])
+        let stricter = ConfidencePolicy(evidenceWeights: ["urlSchemeResponds(": 0.9])
+        XCTAssertEqual(result.confidence(for: .jailbreak, policy: stricter)?.verdict, .confirmed)
+        XCTAssertEqual(result.confidence(for: .jailbreak)?.verdict, .suspicious)
+        let reweighted = ConfidencePolicy(threatWeights: [.vpnDetected: 0.1])
+        let vpn = SecurityResult(threats: [.vpnDetected], evidence: [.vpnDetected: ["vpnConnectionActive"]])
+        XCTAssertEqual(vpn.confidence(for: .vpnDetected, policy: reweighted)?.score ?? -1, 0.1, accuracy: 0.0001)
+    }
+
+    func testMoreSpecificEvidenceOverrideWins() {
+        let policy = ConfidencePolicy(evidenceWeights: ["suspicious": 0.1, "suspiciousPath(": 0.99])
+        XCTAssertEqual(ConfidenceEngine.score(for: .jailbreak, evidence: ["suspiciousPath(\"/x\")"], policy: policy), 0.99, accuracy: 0.0001)
+    }
+
+    func testOverridesAreClampedToUnitRange() {
+        let policy = ConfidencePolicy(threatWeights: [.emulator: 7], evidenceWeights: ["x": -3])
+        XCTAssertEqual(ConfidenceEngine.score(for: .emulator, evidence: [], policy: policy), 1)
+        XCTAssertEqual(ConfidenceEngine.score(for: .emulator, evidence: ["x"], policy: policy), 0)
+    }
+
+    func testRiskThresholdsMoveTheLevels() {
+        XCTAssertEqual(RiskLevel(score: 0.3), .medium)
+        XCTAssertEqual(RiskLevel(score: 0.3, thresholds: RiskThresholds(low: 0.4, medium: 0.6, high: 0.8)), .low)
+        XCTAssertEqual(RiskLevel(score: 0, thresholds: .standard), .none)
+        XCTAssertEqual(RiskLevel(score: 0.9), .critical)
+    }
+
+    func testRiskAssessmentUsesContextWeightsAndThresholds() {
+        let result = SecurityResult(threats: [.jailbreak], evidence: [.jailbreak: ["suspiciousPath(\"/x\")"]])
+        let standard = result.assessRisk()
+        let quiet = result.assessRisk(context: RiskContext(confidencePolicy: ConfidencePolicy(evidenceWeights: ["suspiciousPath(": 0.1])))
+        XCTAssertLessThan(quiet.score, standard.score)
+        let coarse = result.assessRisk(context: RiskContext(thresholds: RiskThresholds(low: 0.9, medium: 0.95, high: 0.99)))
+        XCTAssertEqual(coarse.level, .low)
+    }
+}
+
+final class AttestedReportTests: XCTestCase {
+
+    private func softwareSignedReport(nonce: String) throws -> SignedSecurityReport {
+        let key = P256.Signing.PrivateKey()
+        let payload = try JSONEncoder.dskReport.encode(DSKReportPayload(nonce: nonce, generatedAt: Date(), result: SecurityResult(), identity: nil))
+        return SignedSecurityReport(payload: payload,
+                                    signature: try key.signature(for: payload).derRepresentation,
+                                    publicKey: key.publicKey.x963Representation,
+                                    generatedAt: Date())
+    }
+
+    func testBuild_bindsChallengeIntoReportAndAssertsOverItsHash() async throws {
+        let challenge = Data(repeating: 7, count: 32)
+        let captured = LockedState<Data?>(nil)
+        let attested = try await AttestedReportBuilder.build(
+            serverNonce: challenge,
+            sign: { nonce in try softwareSignedReport(nonce: nonce) },
+            assert: { hash in
+                captured.withLock { $0 = hash }
+                return AssertionResult(keyId: "key-1", assertion: Data([1, 2, 3]))
+            }
+        )
+        XCTAssertEqual(try attested.report.nonce(), challenge.base64EncodedString())
+        XCTAssertEqual(captured.withLock { $0 }, attested.clientDataHash())
+        XCTAssertEqual(attested.clientDataHash(), Data(SHA256.hash(data: attested.report.payload)))
+        XCTAssertEqual(attested.keyId, "key-1")
+        XCTAssertEqual(attested.assertion, Data([1, 2, 3]))
+        XCTAssertTrue(attested.report.isSignatureValid())
+    }
+
+    func testBuild_rejectsShortChallengesBeforeSigningOrAsserting() async {
+        let touched = LockedState(false)
+        do {
+            _ = try await AttestedReportBuilder.build(
+                serverNonce: Data(repeating: 1, count: 15),
+                sign: { _ in touched.withLock { $0 = true }; throw URLError(.badURL) },
+                assert: { _ in touched.withLock { $0 = true }; throw URLError(.badURL) }
+            )
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? AttestedReportError, .challengeTooShort)
+        }
+        XCTAssertFalse(touched.withLock { $0 })
+    }
+
+    func testBuild_propagatesAssertionFailure() async {
+        do {
+            _ = try await AttestedReportBuilder.build(
+                serverNonce: Data(repeating: 1, count: 16),
+                sign: { nonce in try softwareSignedReport(nonce: nonce) },
+                assert: { _ in throw AttestationError.noAttestedKey }
+            )
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual((error as? AttestationError).map { "\($0)" }, "noAttestedKey")
+        }
+    }
+}
+
+final class AutomationAndRWXTests: XCTestCase {
+
+    func testAutomationEvidence_reportsImagesEnvironmentAndClasses() {
+        let markers = AutomationDetector.markersForTesting
+        XCTAssertEqual(markers.images.count, 3)
+        XCTAssertEqual(markers.environment, "XCInjectBundleInto")
+        let found = AutomationDetector.evidence(
+            imagePaths: ["/usr/lib/libobjc.A.dylib", "/private/var/x/WebDriverAgentRunner.xctest/WebDriverAgentLib"],
+            injectEnvironmentSet: true,
+            loadedClasses: ["XCUIApplication"]
+        )
+        XCTAssertEqual(found, ["automationImage(\"WebDriverAgent\")", "automationEnv(\"XCInjectBundleInto\")", "automationClass(\"XCUIApplication\")"])
+    }
+
+    func testAutomationEvidence_cleanProcessReportsNothing() {
+        XCTAssertTrue(AutomationDetector.evidence(imagePaths: ["/usr/lib/libobjc.A.dylib"], injectEnvironmentSet: false, loadedClasses: []).isEmpty)
+    }
+
+    func testAutomationDetector_seesTheXCTestHostThatRunsTheseTests() {
+        XCTAssertNotNil(AutomationDetector.collectEvidence())
+    }
+
+    func testReadWriteExecuteProtection() {
+        XCTAssertTrue(RWXRegionDetector.isReadWriteExecute(VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE))
+        XCTAssertFalse(RWXRegionDetector.isReadWriteExecute(VM_PROT_READ | VM_PROT_EXECUTE))
+        XCTAssertFalse(RWXRegionDetector.isReadWriteExecute(VM_PROT_READ | VM_PROT_WRITE))
+        XCTAssertFalse(RWXRegionDetector.isReadWriteExecute(0))
+    }
+
+    func testRWXCollect_respectsLimitAndDoesNotCrash() {
+        XCTAssertLessThanOrEqual(RWXRegionDetector.collectEvidence(limit: 2).count, 2)
+    }
+
+    func testNewChecksAreOptInAndOnInAll() {
+        XCTAssertFalse(DeviceSecurityConfiguration.default.automationDetectionEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.rwxMemoryCheckEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.automationDetectionEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.rwxMemoryCheckEnabled)
+        XCTAssertEqual(SecurityThreat.automationDetected.severity, .medium)
+    }
+}
+
+final class HardeningTests: XCTestCase {
+
+    func testClockRollback_tamperedBaselineValuesNeverCrash() {
+        let nan = ClockRollbackDetector.Baseline(wall: .nan, monotonic: 1)
+        let infinite = ClockRollbackDetector.Baseline(wall: .infinity, monotonic: .infinity)
+        XCTAssertTrue(ClockRollbackDetector.evaluate(now: 100, monotonic: 1, baseline: nan).isEmpty)
+        XCTAssertTrue(ClockRollbackDetector.evaluate(now: 100, monotonic: 1, baseline: infinite).isEmpty)
+        XCTAssertTrue(ClockRollbackDetector.evaluate(now: .nan, monotonic: 1, baseline: .init(wall: 1, monotonic: 1)).isEmpty)
+        let huge = ClockRollbackDetector.Baseline(wall: 1e300, monotonic: 0)
+        XCTAssertEqual(ClockRollbackDetector.evaluate(now: 1, monotonic: 5, baseline: huge).count, 1)
+    }
+
+    func testClockRollback_hugeButFiniteJumpIsReportedWithoutOverflow() {
+        let baseline = ClockRollbackDetector.Baseline(wall: 0, monotonic: 0)
+        let evidence = ClockRollbackDetector.evaluate(now: 1e300, monotonic: 1, baseline: baseline)
+        XCTAssertEqual(evidence.count, 1)
+    }
+
+    func testRWXWalk_terminatesOnRepeatedRuns() {
+        for _ in 0..<5 { _ = RWXRegionDetector.collectEvidence(limit: 4) }
+    }
+
+    func testAttestedReport_refusesShortChallengeWithoutRunningAChecks() async {
+        do {
+            _ = try await DSK(monitor: SecurityMonitor(detectors: [])).attestedReport(serverNonce: Data(repeating: 0, count: 8))
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertEqual(error as? AttestedReportError, .challengeTooShort)
+        }
+    }
+}
+
+final class MemoryGrowthTests: XCTestCase {
+
+    private func footprint() -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.phys_footprint : 0
+    }
+
+    func testRepeatedFullChecksDoNotGrowMemory() {
+        let monitor = SecurityMonitor(configuration: .all.withDetectorTimeout(10))
+        monitor.checkCoalescingWindow = 0
+        let done = expectation(description: "loop")
+        var before: UInt64 = 0
+        var after: UInt64 = 0
+        DispatchQueue.global().async {
+            for _ in 0..<5 { _ = monitor.performCheck() }
+            before = self.footprint()
+            for _ in 0..<40 { _ = monitor.performCheck() }
+            after = self.footprint()
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 110)
+        let growth = after > before ? after - before : 0
+        XCTAssertLessThan(growth, 15 * 1024 * 1024, "grew by \(growth / 1024) KB over 40 checks")
+    }
+}
+
+final class ReverseEngineeringScanTests: XCTestCase {
+    func testLibraryScanMatchesCaseInsensitiveSubstringsOfLowercasedNames() {
+        XCTAssertTrue(ReverseEngineeringDetector.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libcycript.dylib"]))
+        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libobjc.a.dylib"]))
+        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded([], in: ["x"]))
+        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded(["x"], in: []))
     }
 }

@@ -19,13 +19,18 @@ internal enum ClockRollbackDetector {
     }
 
     static func evaluate(now: TimeInterval, monotonic: TimeInterval, baseline: Baseline?) -> [String] {
-        guard let baseline else { return [] }
+        guard let baseline, now.isFinite, monotonic.isFinite,
+              baseline.wall.isFinite, baseline.monotonic.isFinite else { return [] }
         if now < baseline.wall - tolerance {
-            return ["wallClockWentBackward(\(Int(baseline.wall - now))s)"]
+            return ["wallClockWentBackward(\(whole(baseline.wall - now))s)"]
         }
         guard monotonic >= baseline.monotonic else { return [] }
         let drift = (now - baseline.wall) - (monotonic - baseline.monotonic)
-        return abs(drift) > tolerance ? ["wallClockJump(\(Int(drift))s)"] : []
+        return abs(drift) > tolerance ? ["wallClockJump(\(whole(drift))s)"] : []
+    }
+
+    private static func whole(_ seconds: TimeInterval) -> Int {
+        Int(max(-1e12, min(1e12, seconds)))
     }
 
     static func collectEvidence(defaults: UserDefaults = .standard,

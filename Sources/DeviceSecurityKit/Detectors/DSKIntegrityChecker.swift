@@ -46,10 +46,11 @@ internal struct DSKIntegrityChecker {
             FunctionAddress.of(ScreenshotDetector.wasScreenshotTaken as () -> Bool),
             FunctionAddress.of(ProxyConfigurationChecker.isProxyConfigured as () -> Bool),
             FunctionAddress.of(MDMDetector.collectEvidence as () -> [String]),
-            FunctionAddress.of(InstallSourceDetector.collectEvidence as () -> [String]?),
+            FunctionAddress.of(InstallSourceDetector.collectEvidence as (Set<InstallSource>) -> [String]?),
             FunctionAddress.of(LockdownModeDetector.collectEvidence as () -> [String]?),
             FunctionAddress.of(ClockRollbackDetector.collectEvidence as (UserDefaults, TimeInterval, TimeInterval) -> [String]?),
             FunctionAddress.of(ConfidenceEngine.score as (SecurityThreat, [String]) -> Double),
+            FunctionAddress.of(ConfidenceEngine.score as (SecurityThreat, [String], ConfidencePolicy) -> Double),
             FunctionAddress.of(RiskEngine.assess as (SecurityResult, RiskContext) -> RiskAssessment),
             FunctionAddress.of(RiskEngine.decide as (SecurityResult, DecisionPolicy, RiskContext) -> SecurityDecision),
             FunctionAddress.of(DSKIntegrityChecker.isDSKCompromised as () -> Bool)

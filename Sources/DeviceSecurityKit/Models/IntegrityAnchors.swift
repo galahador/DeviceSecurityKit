@@ -15,6 +15,7 @@ public struct IntegrityAnchors: Equatable, Sendable {
 
     public var configSnippet: String {
         var lines = ["DeviceSecurityConfiguration.production"]
+        if let bundleID { lines.append("    .withExpectedBundleID(\"\(bundleID)\")") }
         if let teamID { lines.append("    .withExpectedTeamID(\"\(teamID)\")") }
         if let certificateHash { lines.append("    .withAntiRepackagingCheck(true, expectedCertificateHash: \"\(certificateHash)\")") }
         return lines.joined(separator: "\n")

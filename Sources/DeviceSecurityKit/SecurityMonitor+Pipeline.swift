@@ -155,6 +155,7 @@ extension SecurityMonitor {
             s.lastThreatCallbackTime[event.threat] = now
         }
         outcome.currentThreats = Array(currentThreats)
+        outcome.confirmedThreats = Set(result.confirmedThreats())
 
         let pruned = s.pruneExpiredHistory(now: now)
         if pruned || !outcome.historyEvents.isEmpty {
@@ -195,7 +196,7 @@ extension SecurityMonitor {
         DispatchQueue.main.async {
             for cm in outcome.countermeasures {
                 let targets = cm.throttled ? callbackThreats : outcome.currentThreats
-                for threat in targets where cm.matches(threat) {
+                for threat in targets where cm.matches(threat, confirmed: outcome.confirmedThreats) {
                     cm.action(threat)
                 }
             }
@@ -240,6 +241,7 @@ extension SecurityMonitor {
         if result.isScreenRecorded          { return .screenRecording }
         // Medium
         if result.isEmulator                { return .emulator }
+        if result.isAutomationDetected      { return .automationDetected }
         if result.isSecureEnclaveMissing    { return .missingSecureEnclave }
         if result.isVPNDetected              { return .vpnDetected }
         if result.isProxyDetected            { return .proxyDetected }

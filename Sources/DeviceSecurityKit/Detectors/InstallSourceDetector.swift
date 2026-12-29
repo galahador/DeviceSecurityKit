@@ -7,7 +7,7 @@
 
 import Foundation
 
-internal enum InstallSource: String, Sendable {
+public enum InstallSource: String, Codable, CaseIterable, Sendable {
     case appStore
     case testFlight
     case development
@@ -16,7 +16,7 @@ internal enum InstallSource: String, Sendable {
     case sideloaded
     case simulator
 
-    var isTrusted: Bool { self == .appStore || self == .testFlight }
+    public var isTrusted: Bool { self == .appStore || self == .testFlight }
 }
 
 internal enum InstallSourceDetector {
@@ -48,9 +48,12 @@ internal enum InstallSourceDetector {
 #endif
     }
 
-    static func collectEvidence() -> [String]? {
-        let source = cached
-        guard source != .simulator, !source.isTrusted else { return nil }
+    static func collectEvidence(allowed: Set<InstallSource> = [.appStore, .testFlight]) -> [String]? {
+        evidence(for: cached, allowed: allowed)
+    }
+
+    static func evidence(for source: InstallSource, allowed: Set<InstallSource>) -> [String]? {
+        guard source != .simulator, !allowed.contains(source) else { return nil }
         return ["installSource(\"\(source.rawValue)\")"]
     }
 

@@ -34,6 +34,7 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     case clockRollback
     case missingSecureEnclave
     case deviceChanged
+    case automationDetected
 
     @available(*, deprecated, message: "Use an empty threats array instead of .noThreat")
     case noThreat
@@ -46,7 +47,7 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             .repackaged, .screenshotTaken, .dylibInjection, .mdmDetected, .clipboardExfiltration,
             .externalDisplayConnected, .thirdPartyKeyboardActive,
             .untrustedInstall, .lockdownMode, .clockRollback,
-            .missingSecureEnclave, .deviceChanged
+            .missingSecureEnclave, .deviceChanged, .automationDetected
         ]
         if let legacy = SecurityThreat(rawValue: "noThreat") {
             cases.append(legacy)
@@ -108,6 +109,8 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             return String(localized: "Secure Enclave is not available on this device", bundle: .module)
         case .deviceChanged:
             return String(localized: "App data was moved from another device", bundle: .module)
+        case .automationDetected:
+            return String(localized: "UI automation framework detected", bundle: .module)
         case .noThreat:
             return String(localized: "App is Secure", bundle: .module)
         }
@@ -116,7 +119,7 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     public var isPersistent: Bool {
         switch self {
         case .jailbreak, .debugger, .emulator, .reverseEngineering, .appIntegrity,
-             .untrustedInstall, .missingSecureEnclave, .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
+             .untrustedInstall, .missingSecureEnclave, .automationDetected, .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
              .attestationFailed, .dskTampered, .repackaged, .dylibInjection:
             return true
         case .screenRecording, .vpnDetected, .proxyDetected, .screenshotTaken, .mdmDetected,
@@ -172,7 +175,7 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             return .medium
         case .untrustedInstall, .lockdownMode, .clockRollback, .deviceChanged:
             return .low
-        case .missingSecureEnclave:
+        case .missingSecureEnclave, .automationDetected:
             return .medium
         case .noThreat:
             return .normal

@@ -24,6 +24,18 @@ All notable changes to this project are documented here. The format follows [Kee
 - A `PrivacyInfo.xcprivacy` privacy manifest for the system APIs DSK uses: `UserDefaults`, system boot time and file timestamps.
 - Symlink detection no longer reads file timestamps outside the app (it uses `readlink`).
 - `missingSecureEnclave` (medium) and `deviceChanged` (low) signals, off by default and on in `.all`. Builders: `withSecureEnclaveCheck`, `withDeviceChangeDetection`. `deviceChanged` reports app data that was restored or migrated from another device (the install marker came along in a backup, but the this-device-only keychain item did not) or an inconsistent install identity. A first launch or a reinstall on the same device is not reported. Detecting it rotates the install identity, signing key and App Attest key, as `DeviceIdentity` already does on the next signed report.
+- `SensitiveMethod` baseline: a watched method whose implementation changes after the first check is reported as `sensitiveMethodChanged(...)`, even inside a trusted image or through a block trampoline. Register methods after your SDKs have finished swizzling.
+- `allowedInstallSources` / `withAllowedInstallSources(_:)` (default App Store and TestFlight) and `InstallSource` is now public. `expectedBundleID` / `withExpectedBundleID(_:)` reports `bundleIdentifierMismatch` under app integrity; `integrityAnchors()` includes it in the snippet.
+- `Countermeasure.Trigger.confirmed(minimumSeverity:)`: fires only for threats whose confidence verdict is confirmed (at least one strong piece of evidence).
+- Frida thread-name detection (`fridaThread`) and a `DYLD_FORCE_FLAT_NAMESPACE` environment check.
+- `withDecryptedAppCheck(_:)`: reports `executableNotEncrypted` when an App Store or TestFlight build's binary is not FairPlay-encrypted.
+- `DSK.validationReport()` and `docs/VALIDATION.md`: per-detector results, a clean-device baseline and a device runbook.
+- Configurable scoring: `ConfidencePolicy.threatWeights` and `evidenceWeights`, and `RiskContext.thresholds` (`RiskThresholds`). A test locks the default single-signal scores.
+- `DSK.attestedReport(serverNonce:)`: a signed, device-bound report whose nonce is your server challenge, plus an App Attest assertion over the SHA-256 of the report payload.
+- Opt-in `automationDetected` threat (`withAutomationDetection`) and `withRWXMemoryCheck` (reports `rwxRegion` under dylib injection). Expect false positives under XCTest and in apps that use JIT.
+- `docs/MASVS.md` and `CODE_OF_CONDUCT.md`.
+- The reverse-engineering check no longer re-reads and lowercases every loaded image name once per suspicious library (about 70 ms per cycle on the simulator before).
+- `attestedReport(serverNonce:)` runs its check off the cooperative thread pool. The clock check, RWX walk and Frida thread scan tolerate tampered values and odd kernel results without trapping.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed

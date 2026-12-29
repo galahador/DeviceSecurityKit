@@ -20,13 +20,16 @@ public struct RiskContext: Hashable, Sendable {
     public var sensitivity: Sensitivity
     public var ignoredThreats: Set<SecurityThreat>
     public var confidencePolicy: ConfidencePolicy
+    public var thresholds: RiskThresholds
 
     public init(sensitivity: Sensitivity = .standard,
                 ignoredThreats: Set<SecurityThreat> = [],
-                confidencePolicy: ConfidencePolicy = .standard) {
+                confidencePolicy: ConfidencePolicy = .standard,
+                thresholds: RiskThresholds = .standard) {
         self.sensitivity = sensitivity
         self.ignoredThreats = ignoredThreats
         self.confidencePolicy = confidencePolicy
+        self.thresholds = thresholds
     }
 
     public static let standard = RiskContext()
@@ -72,7 +75,7 @@ public enum RiskEngine {
 
         var contributions: [SecurityThreat: Double] = [:]
         for threat in active {
-            let confidence = ConfidenceEngine.score(for: threat, evidence: result.evidence(for: threat))
+            let confidence = ConfidenceEngine.score(for: threat, evidence: result.evidence(for: threat), policy: context.confidencePolicy)
             guard confidence >= context.confidencePolicy.minimumConfidence else { continue }
             contributions[threat] = (0.1 + 0.2 * Double(threat.severity.rawValue)) * confidence
         }
@@ -88,7 +91,7 @@ public enum RiskEngine {
         let bonus = correlations.reduce(0) { $0 + $1.bonus }
 
         let score = min(1.0, (combined + bonus) * context.sensitivity.rawValue)
-        return RiskAssessment(score: score, level: RiskLevel(score: score), contributions: contributions,
+        return RiskAssessment(score: score, level: RiskLevel(score: score, thresholds: context.thresholds), contributions: contributions,
                               correlations: correlations, context: context)
     }
 }

@@ -44,6 +44,11 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var sensitiveMethods: [SensitiveMethod]
     public var debuggerDenyAttachEnabled: Bool
     public var installSourceCheckEnabled: Bool
+    public var allowedInstallSources: Set<InstallSource>
+    public var decryptedAppCheckEnabled: Bool
+    public var automationDetectionEnabled: Bool
+    public var rwxMemoryCheckEnabled: Bool
+    public var expectedBundleID: String?
     public var lockdownModeDetectionEnabled: Bool
     public var clockRollbackDetectionEnabled: Bool
     public var secureEnclaveCheckEnabled: Bool
@@ -86,6 +91,11 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         sensitiveMethods: [SensitiveMethod] = [],
         debuggerDenyAttachEnabled: Bool = false,
         installSourceCheckEnabled: Bool = false,
+        allowedInstallSources: Set<InstallSource> = [.appStore, .testFlight],
+        decryptedAppCheckEnabled: Bool = false,
+        automationDetectionEnabled: Bool = false,
+        rwxMemoryCheckEnabled: Bool = false,
+        expectedBundleID: String? = nil,
         lockdownModeDetectionEnabled: Bool = false,
         clockRollbackDetectionEnabled: Bool = false,
         secureEnclaveCheckEnabled: Bool = false,
@@ -127,6 +137,11 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.sensitiveMethods = sensitiveMethods
         self.debuggerDenyAttachEnabled = debuggerDenyAttachEnabled
         self.installSourceCheckEnabled = installSourceCheckEnabled
+        self.allowedInstallSources = allowedInstallSources
+        self.decryptedAppCheckEnabled = decryptedAppCheckEnabled
+        self.automationDetectionEnabled = automationDetectionEnabled
+        self.rwxMemoryCheckEnabled = rwxMemoryCheckEnabled
+        self.expectedBundleID = expectedBundleID
         self.lockdownModeDetectionEnabled = lockdownModeDetectionEnabled
         self.clockRollbackDetectionEnabled = clockRollbackDetectionEnabled
         self.secureEnclaveCheckEnabled = secureEnclaveCheckEnabled
@@ -175,6 +190,9 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         jailbreakForkCheckEnabled: true,
         enforceInDebugBuilds: true,
         installSourceCheckEnabled: true,
+        decryptedAppCheckEnabled: true,
+        automationDetectionEnabled: true,
+        rwxMemoryCheckEnabled: true,
         lockdownModeDetectionEnabled: true,
         clockRollbackDetectionEnabled: true,
         secureEnclaveCheckEnabled: true,
@@ -402,6 +420,36 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withDebuggerDenyAttach(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.debuggerDenyAttachEnabled = enabled
+        return config
+    }
+
+    public func withAutomationDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.automationDetectionEnabled = enabled
+        return config
+    }
+
+    public func withRWXMemoryCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.rwxMemoryCheckEnabled = enabled
+        return config
+    }
+
+    public func withDecryptedAppCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.decryptedAppCheckEnabled = enabled
+        return config
+    }
+
+    public func withAllowedInstallSources(_ sources: Set<InstallSource>) -> DeviceSecurityConfiguration {
+        var config = self
+        config.allowedInstallSources = sources
+        return config
+    }
+
+    public func withExpectedBundleID(_ bundleID: String?) -> DeviceSecurityConfiguration {
+        var config = self
+        config.expectedBundleID = bundleID
         return config
     }
 

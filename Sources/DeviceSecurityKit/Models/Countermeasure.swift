@@ -14,6 +14,7 @@ public struct Countermeasure: Equatable, Sendable {
         case threat(SecurityThreat)
         case minimumSeverity(ThreatSeverity)
         case anyThreat
+        case confirmed(minimumSeverity: ThreatSeverity)
     }
 
     // MARK: - Properties
@@ -49,6 +50,14 @@ public struct Countermeasure: Equatable, Sendable {
         case .threat(let t):          return threat == t
         case .minimumSeverity(let m): return threat.severity >= m
         case .anyThreat:              return true
+        case .confirmed:              return false
         }
+    }
+
+    internal func matches(_ threat: SecurityThreat, confirmed: Set<SecurityThreat>) -> Bool {
+        if case .confirmed(let minimum) = trigger {
+            return confirmed.contains(threat) && threat.severity >= minimum
+        }
+        return matches(threat)
     }
 }

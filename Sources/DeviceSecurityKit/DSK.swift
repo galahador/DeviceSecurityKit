@@ -179,6 +179,10 @@ public final class DSK: DSKClient, @unchecked Sendable {
         return monitor.currentThreats
     }
     
+    public func validationReport() -> ValidationReport {
+        monitor.validationReport()
+    }
+
     @discardableResult
     public func performCheck() -> SecurityResult {
         return monitor.performCheck()

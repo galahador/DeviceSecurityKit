@@ -41,7 +41,13 @@ extension SecurityMonitor {
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
                           check: { Self.flagged(ReverseEngineeringDetector.isReverseEngineered(), ["reverseEngineeringToolDetected"]) }),
             DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
-                          check: { Self.flagged(AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID), ["integrityCheckFailed"]) }),
+                          check: {
+                var evidence: [String] = []
+                if AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) { evidence.append("integrityCheckFailed") }
+                if cfg.decryptedAppCheckEnabled, ExecutableEncryptionDetector.collectEvidence() != nil { evidence.append("executableNotEncrypted") }
+                if AppIntegrityDetector.bundleIdentifierMismatch(expected: cfg.expectedBundleID, actual: Bundle.main.bundleIdentifier) { evidence.append("bundleIdentifierMismatch") }
+                return Self.flagged(evidence)
+            }),
             DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
                           check: { Self.flagged(provider?.isScreenBeingRecorded() ?? false, ["screenBeingRecorded"]) }),
             DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
@@ -65,7 +71,11 @@ extension SecurityMonitor {
             DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
                           check: { Self.flagged(ScreenshotDetector.wasScreenshotTaken(), ["screenshotDetectedInWindow"]) }),
             DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
-                          check: { Self.flagged(DylibInjectionDetector.isDylibInjected(), DylibInjectionDetector.collectEvidence()) }),
+                          check: {
+                var evidence = DylibInjectionDetector.isDylibInjected() ? DylibInjectionDetector.collectEvidence() : []
+                if cfg.rwxMemoryCheckEnabled && !skipsInDebug { evidence += RWXRegionDetector.collectEvidence() }
+                return Self.flagged(evidence)
+            }),
             DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
                           check: { Self.flagged(MDMDetector.isManagedConfigurationPresent(), MDMDetector.collectEvidence()) }),
             DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
@@ -75,13 +85,15 @@ extension SecurityMonitor {
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
                           check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) }),
             DetectorEntry(threat: .untrustedInstall, enabled: cfg.installSourceCheckEnabled,
-                          check: { InstallSourceDetector.collectEvidence() }),
+                          check: { InstallSourceDetector.collectEvidence(allowed: cfg.allowedInstallSources) }),
             DetectorEntry(threat: .lockdownMode, enabled: cfg.lockdownModeDetectionEnabled,
                           check: { LockdownModeDetector.collectEvidence() }),
             DetectorEntry(threat: .clockRollback, enabled: cfg.clockRollbackDetectionEnabled,
                           check: { ClockRollbackDetector.collectEvidence() }),
             DetectorEntry(threat: .missingSecureEnclave, enabled: cfg.secureEnclaveCheckEnabled,
                           check: { SecureEnclaveDetector.collectEvidence() }),
+            DetectorEntry(threat: .automationDetected, enabled: cfg.automationDetectionEnabled,
+                          check: { AutomationDetector.collectEvidence() }),
             DetectorEntry(threat: .deviceChanged, enabled: cfg.deviceChangeDetectionEnabled,
                           check: { DeviceChangeDetector.collectEvidence() })
         ]

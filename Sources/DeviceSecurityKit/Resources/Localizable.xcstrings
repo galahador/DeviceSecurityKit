@@ -528,6 +528,17 @@
           }
         }
       }
+    },
+    "UI automation framework detected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UI automation framework detected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
