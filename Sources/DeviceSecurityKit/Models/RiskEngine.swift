@@ -19,10 +19,14 @@ public struct RiskContext: Hashable, Sendable {
 
     public var sensitivity: Sensitivity
     public var ignoredThreats: Set<SecurityThreat>
+    public var confidencePolicy: ConfidencePolicy
 
-    public init(sensitivity: Sensitivity = .standard, ignoredThreats: Set<SecurityThreat> = []) {
+    public init(sensitivity: Sensitivity = .standard,
+                ignoredThreats: Set<SecurityThreat> = [],
+                confidencePolicy: ConfidencePolicy = .standard) {
         self.sensitivity = sensitivity
         self.ignoredThreats = ignoredThreats
+        self.confidencePolicy = confidencePolicy
     }
 
     public static let standard = RiskContext()
@@ -68,14 +72,17 @@ public enum RiskEngine {
 
         var contributions: [SecurityThreat: Double] = [:]
         for threat in active {
-            let base = 0.1 + 0.2 * Double(threat.severity.rawValue)
-            let confidence = min(1.0, 0.7 + 0.1 * Double(result.evidence(for: threat).count))
-            contributions[threat] = base * confidence
+            let confidence = ConfidenceEngine.score(for: threat, evidence: result.evidence(for: threat))
+            guard confidence >= context.confidencePolicy.minimumConfidence else { continue }
+            contributions[threat] = (0.1 + 0.2 * Double(threat.severity.rawValue)) * confidence
+        }
+        guard !contributions.isEmpty else {
+            return RiskAssessment(score: 0, level: .none, contributions: [:], correlations: [], context: context)
         }
 
         let combined = 1 - contributions.values.reduce(1.0) { $0 * (1 - $1) }
         let correlations = rules
-            .filter { $0.threats.isSubset(of: active) }
+            .filter { $0.threats.isSubset(of: Set(contributions.keys)) }
             .map { RiskAssessment.Correlation(name: $0.name, threats: $0.threats, bonus: $0.bonus) }
         let bonus = correlations.reduce(0) { $0 + $1.bonus }
 

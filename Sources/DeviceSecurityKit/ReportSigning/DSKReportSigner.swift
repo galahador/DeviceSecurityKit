@@ -14,6 +14,7 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     private let keyQueue = DispatchQueue(label: "com.dsk.report-signer.key")
     private let keychainService = "com.dsk.signing"
     private let keychainAccount = "report-key"
+    private var accessibilityMigrated = false
     
     private init() {}
     
@@ -55,6 +56,8 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     
     // MARK: - Private
     private func migrateAccessibility() {
+        guard !accessibilityMigrated else { return }
+        accessibilityMigrated = true
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: keychainService,
