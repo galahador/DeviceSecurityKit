@@ -392,7 +392,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         guard let cfg = started else { return }
 
-        if cfg.debuggerCheckEnabled {
+        if cfg.debuggerCheckEnabled && cfg.debuggerDenyAttachEnabled {
             DebuggerDetector.applyDenyAttach()
         }
 

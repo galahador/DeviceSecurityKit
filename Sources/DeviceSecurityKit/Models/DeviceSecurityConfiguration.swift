@@ -40,6 +40,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var jailbreakForkCheckEnabled: Bool
     public var enforceInDebugBuilds: Bool
     public var ignoredChecks: Set<String>
+    public var debuggerDenyAttachEnabled: Bool
     public var installSourceCheckEnabled: Bool
     public var lockdownModeDetectionEnabled: Bool
     public var clockRollbackDetectionEnabled: Bool
@@ -77,6 +78,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         jailbreakForkCheckEnabled: Bool = false,
         enforceInDebugBuilds: Bool = false,
         ignoredChecks: Set<String> = [],
+        debuggerDenyAttachEnabled: Bool = false,
         installSourceCheckEnabled: Bool = false,
         lockdownModeDetectionEnabled: Bool = false,
         clockRollbackDetectionEnabled: Bool = false
@@ -113,6 +115,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.jailbreakForkCheckEnabled = jailbreakForkCheckEnabled
         self.enforceInDebugBuilds = enforceInDebugBuilds
         self.ignoredChecks = ignoredChecks
+        self.debuggerDenyAttachEnabled = debuggerDenyAttachEnabled
         self.installSourceCheckEnabled = installSourceCheckEnabled
         self.lockdownModeDetectionEnabled = lockdownModeDetectionEnabled
         self.clockRollbackDetectionEnabled = clockRollbackDetectionEnabled
@@ -370,6 +373,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         return config
     }
     
+    public func withDebuggerDenyAttach(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.debuggerDenyAttachEnabled = enabled
+        return config
+    }
+
     public func withInstallSourceCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.installSourceCheckEnabled = enabled

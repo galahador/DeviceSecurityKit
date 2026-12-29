@@ -1051,6 +1051,14 @@ case .block: showBlockedScreen(decision.reasons)
 `withInstallSourceCheck(true)` reports `untrustedInstall` for anything but App Store and TestFlight. Development builds and TrollStore installs are included, so keep it off in debug configurations. An App Store app that has lost its receipt can also be reported.
 `withLockdownModeDetection(true)` reports `lockdownMode`, and `withClockRollbackDetection(true)` reports a wall clock that moved backwards or jumped compared with the device's monotonic clock, with 2 minutes of tolerance. Both are informational and off by default.
 
+### Debugger checks
+
+The debugger threat combines these checks, each reported by name in the evidence: `sysctl` (P_TRACED flag), `parentProcess`, `environment`, `timing`, `breakpoint` (software `brk` instructions in DSK's own check functions), `hardwareBreakpoint` and `hardwareWatchpoint` (enabled ARM debug registers on any thread, arm64 devices only), `exceptionPorts` (a new exception handler appeared) and `ptrace`.
+
+Limits: timing, breakpoint, hardware-register, exception-port and ptrace checks are compiled out of Debug builds. They don't run on the simulator or on non-arm64 hardware. A debugger that uses none of these mechanisms is not seen, and an attacker with full control can patch any check. Use `ignoredChecks` to silence a single one.
+
+`withDebuggerDenyAttach(true)` applies `PT_DENY_ATTACH`, which asks the system to refuse later debugger attaches. It is off by default. If a debugger is already attached when it runs, the system may terminate your app, so enable it only if you accept that, and never test it from Xcode's Run in a Release build. It also turns on the `ptrace` check.
+
 ### Ignoring a single check
 
 Each threat reports evidence such as `suspiciousPath("/var/jb")`. To silence one kind of evidence without turning the detector off, pass its name: `.withIgnoredChecks(["suspiciousPath"])`. If all evidence for a threat is ignored, the threat is not reported. The evidence names are visible in `threatHistory` and in the threat popup.

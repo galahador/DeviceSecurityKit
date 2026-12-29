@@ -35,7 +35,7 @@ extension SecurityMonitor {
             DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
                           check: { Self.flagged(JailbreakDetector.getDetectionDetails(includeForkCheck: cfg.jailbreakForkCheckEnabled)) }),
             DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
-                          check: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds)) }),
+                          check: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds, denyAttach: cfg.debuggerDenyAttachEnabled)) }),
             DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
                           check: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,

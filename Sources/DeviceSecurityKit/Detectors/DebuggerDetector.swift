@@ -22,6 +22,8 @@ final class DebuggerDetector {
         static let methodTiming = "timing"
         static let methodBreakpoint = "breakpoint"
         static let methodExceptionPorts = "exceptionPorts"
+        static let methodHardwareBreakpoint = "hardwareBreakpoint"
+        static let methodHardwareWatchpoint = "hardwareWatchpoint"
         static let methodSeparator = ", "
         static let listSeparator = ","
 
@@ -95,23 +97,29 @@ final class DebuggerDetector {
 #endif
     }
     
-    private static func runAllChecks() -> [(String, Bool)] {
-        return [
+    private static func runAllChecks(includePtrace: Bool = true) -> [(String, Bool)] {
+        let hardware = checkHardwareDebugRegisters()
+        var checks: [(String, Bool)] = [
             (Constants.methodSysctl, checkDebuggerWithSysctl()),
-            (Constants.methodPtrace, checkDebuggerWithPtrace()),
             (Constants.methodParentProcess, checkDebuggerWithGetppid()),
             (Constants.methodEnvironment, checkDebuggerEnvironment()),
             (Constants.methodTiming, checkTimingAnalysis()),
             (Constants.methodBreakpoint, checkBreakpointDetection()),
+            (Constants.methodHardwareBreakpoint, hardware.breakpoint),
+            (Constants.methodHardwareWatchpoint, hardware.watchpoint),
             (Constants.methodExceptionPorts, checkExceptionPorts())
         ]
+        if includePtrace {
+            checks.insert((Constants.methodPtrace, checkDebuggerWithPtrace()), at: 1)
+        }
+        return checks
     }
 
-    public static func triggeredMethods(enforceInDebug: Bool = false) -> [String] {
+    public static func triggeredMethods(enforceInDebug: Bool = false, denyAttach: Bool = false) -> [String] {
         if BuildConfiguration.isDebug && !enforceInDebug {
             return []
         }
-        let triggered = runAllChecks().compactMap { $0.1 ? $0.0 : nil }
+        let triggered = runAllChecks(includePtrace: denyAttach).compactMap { $0.1 ? $0.0 : nil }
         if !triggered.isEmpty {
             logger.warning(Constants.attachedVia(triggered.joined(separator: Constants.methodSeparator)))
         }
@@ -146,8 +154,51 @@ final class DebuggerDetector {
             Constants.methodEnvironment: checkDebuggerEnvironment(),
             Constants.methodTiming: checkTimingAnalysis(),
             Constants.methodBreakpoint: checkBreakpointDetection(),
+            Constants.methodHardwareBreakpoint: checkHardwareDebugRegisters().breakpoint,
+            Constants.methodHardwareWatchpoint: checkHardwareDebugRegisters().watchpoint,
             Constants.methodExceptionPorts: checkExceptionPorts()
         ]
+    }
+
+    static func enabledDebugRegisters(control: [UInt64]) -> Int {
+        control.filter { $0 & 1 == 1 }.count
+    }
+
+    private static func checkHardwareDebugRegisters() -> (breakpoint: Bool, watchpoint: Bool) {
+#if !DEBUG && arch(arm64) && !targetEnvironment(simulator)
+        var threads: thread_act_array_t?
+        var threadCount: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &threads, &threadCount) == KERN_SUCCESS, let threads else {
+            return (false, false)
+        }
+        defer {
+            for index in 0..<Int(threadCount) { mach_port_deallocate(mach_task_self_, threads[index]) }
+            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)), vm_size_t(Int(threadCount) * MemoryLayout<thread_t>.size))
+        }
+
+        var breakpoint = false
+        var watchpoint = false
+        for index in 0..<Int(threadCount) {
+            var state = arm_debug_state64_t()
+            var count = mach_msg_type_number_t(MemoryLayout<arm_debug_state64_t>.size / MemoryLayout<UInt32>.size)
+            let result = withUnsafeMutablePointer(to: &state) {
+                $0.withMemoryRebound(to: natural_t.self, capacity: Int(count)) {
+                    thread_get_state(threads[index], ARM_DEBUG_STATE64, $0, &count)
+                }
+            }
+            guard result == KERN_SUCCESS else { continue }
+            let bcr = withUnsafeBytes(of: &state.__bcr) { Array($0.bindMemory(to: UInt64.self)) }
+            let wcr = withUnsafeBytes(of: &state.__wcr) { Array($0.bindMemory(to: UInt64.self)) }
+            breakpoint = breakpoint || enabledDebugRegisters(control: bcr) > 0
+            watchpoint = watchpoint || enabledDebugRegisters(control: wcr) > 0
+        }
+        if breakpoint || watchpoint {
+            logger.info("Hardware debug registers enabled (breakpoint: \(breakpoint), watchpoint: \(watchpoint))")
+        }
+        return (breakpoint, watchpoint)
+#else
+        return (false, false)
+#endif
     }
     
     private static func checkDebuggerWithSysctl() -> Bool {

@@ -62,3 +62,20 @@ final class DebuggerDetectorTests: XCTestCase {
         #endif
     }
 }
+
+extension DebuggerDetectorTests {
+    func testEnabledDebugRegisters_countsOnlyEnableBit() {
+        XCTAssertEqual(DebuggerDetector.enabledDebugRegisters(control: [0, 1, 0x1E5, 0x1E4, 3]), 3)
+        XCTAssertEqual(DebuggerDetector.enabledDebugRegisters(control: []), 0)
+    }
+
+    func testTriggeredMethods_withEnforcementHasNoPtraceUnlessDenyAttachIsOn() {
+        let without = DebuggerDetector.triggeredMethods(enforceInDebug: true, denyAttach: false)
+        XCTAssertFalse(without.contains("ptrace"))
+    }
+
+    func testDenyAttachIsOffByDefault() {
+        XCTAssertFalse(DeviceSecurityConfiguration.default.debuggerDenyAttachEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.default.withDebuggerDenyAttach(true).debuggerDenyAttachEnabled)
+    }
+}

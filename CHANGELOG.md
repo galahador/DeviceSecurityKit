@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - `DSK.decision(policy:)`, `SecurityResult.decision(policy:context:)` and `RiskEngine.decide`: an `allow` / `review` / `block` action with a 0-100 score and the reasons, from the existing risk engine and a `DecisionPolicy`.
 - `DSK.integrityAnchors()` returns your team ID and signing certificate hash with a ready-to-paste config snippet.
 - A warning is logged once at start when `LSApplicationQueriesSchemes` lists no jailbreak URL scheme.
+- `debuggerDenyAttachEnabled` / `withDebuggerDenyAttach(_:)`: `PT_DENY_ATTACH` hardening is now an explicit option and **off by default**. Before, it ran whenever the debugger check was on, and the `ptrace` check applied it again on every cycle. The `ptrace` check now runs only when the option is on.
+- Hardware breakpoint and watchpoint detection: the debug registers of every thread are read on arm64 devices (Release builds only). New debugger evidence names: `hardwareBreakpoint`, `hardwareWatchpoint`.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
