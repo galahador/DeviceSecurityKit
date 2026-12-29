@@ -13,7 +13,7 @@ extension DSK {
     private static let backgroundTasksLogger = SecurityLogger.security(subsystem: "DSK+BackgroundTasks")
 
     @discardableResult
-    public func registerBackgroundTask(identifier: String) -> Self {
+    func registerBackgroundTask(identifier: String) -> Self {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { [weak self] task in
             guard let self, let refreshTask = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
@@ -25,7 +25,7 @@ extension DSK {
     }
 
     @discardableResult
-    public func scheduleBackgroundCheck(identifier: String, earliestBeginDate: Date = Date(timeIntervalSinceNow: 15 * 60)) -> Bool {
+    func scheduleBackgroundCheck(identifier: String, earliestBeginDate: Date = Date(timeIntervalSinceNow: 15 * 60)) -> Bool {
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = earliestBeginDate
         do {

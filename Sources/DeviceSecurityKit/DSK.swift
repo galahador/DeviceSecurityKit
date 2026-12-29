@@ -32,19 +32,19 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func monitoringInterval(_ interval: TimeInterval) -> Self {
+    func monitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.monitoringInterval = interval
         return self
     }
     
     @discardableResult
-    public func minMonitoringInterval(_ interval: TimeInterval) -> Self {
+    func minMonitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.minMonitoringInterval = interval
         return self
     }
     
     @discardableResult
-    public func maxMonitoringInterval(_ interval: TimeInterval) -> Self {
+    func maxMonitoringInterval(_ interval: TimeInterval) -> Self {
         monitor.maxMonitoringInterval = interval
         return self
     }
@@ -54,7 +54,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func screenRecordingProvider(_ provider: ScreenRecordingProvider) -> Self {
+    func screenRecordingProvider(_ provider: ScreenRecordingProvider) -> Self {
         monitor.screenRecordingProvider = provider
         return self
     }
@@ -62,38 +62,38 @@ public final class DSK: DSKClient, @unchecked Sendable {
     // MARK: - Handlers
     
     @discardableResult
-    public func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
+    func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
         monitor.onStatusChange(handler)
         return self
     }
     
     @discardableResult
-    public func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
+    func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
         monitor.onThreatDetected(handler)
         return self
     }
     
     @discardableResult
-    public func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
+    func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
         monitor.onThreatEvent(handler)
         return self
     }
     
     @discardableResult
-    public func threatCallbackThrottleInterval(_ interval: TimeInterval) -> Self {
+    func threatCallbackThrottleInterval(_ interval: TimeInterval) -> Self {
         monitor.threatCallbackThrottleInterval = interval
         return self
     }
     
     @discardableResult
-    public func checkCoalescingWindow(_ window: TimeInterval) -> Self {
+    func checkCoalescingWindow(_ window: TimeInterval) -> Self {
         monitor.checkCoalescingWindow = window
         return self
     }
     
     // MARK: - Countermeasures
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         for threat: SecurityThreat,
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
@@ -103,7 +103,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         forMinimumSeverity severity: ThreatSeverity,
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
@@ -113,7 +113,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func countermeasure(
+    func countermeasure(
         throttled: Bool = true,
         action: @escaping @Sendable (SecurityThreat) -> Void
     ) -> Self {
@@ -122,7 +122,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
+    func addCountermeasure(_ countermeasure: Countermeasure) -> Self {
         monitor.addCountermeasure(countermeasure)
         return self
     }
@@ -140,7 +140,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     // MARK: - Event Sinks
     
     @discardableResult
-    public func addEventSink(_ sink: any SecurityEventSink) -> Self {
+    func addEventSink(_ sink: any SecurityEventSink) -> Self {
         monitor.addEventSink(sink)
         return self
     }
@@ -148,11 +148,13 @@ public final class DSK: DSKClient, @unchecked Sendable {
     @discardableResult
     public func removeEventSink(_ sink: any SecurityEventSink) -> Self {
         monitor.removeEventSink(sink)
+        releaseSink(sink)
         return self
     }
     
     public func removeAllEventSinks() {
         monitor.removeAllEventSinks()
+        releaseSink(nil)
     }
     
     // MARK: - Lifecycle
@@ -188,7 +190,7 @@ public final class DSK: DSKClient, @unchecked Sendable {
     }
     
     @discardableResult
-    public func threatHistoryMaxSize(_ size: Int) -> Self {
+    func threatHistoryMaxSize(_ size: Int) -> Self {
         monitor.threatHistoryMaxSize = size
         return self
     }
@@ -203,38 +205,45 @@ public final class DSK: DSKClient, @unchecked Sendable {
     
     // MARK: - Async
     
-    @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await monitor.performCheckAsync()
     }
     
-    @available(iOS 15.0, *)
     public func isSecureAsync() async -> Bool {
         await monitor.isSecureAsync()
     }
     
-    @available(iOS 15.0, *)
     public func attest(challengeHash: Data) async throws -> Data {
         try await AttestationDetector.attest(challengeHash: challengeHash)
     }
     
-    @available(iOS 15.0, *)
     public func attestKey(challengeHash: Data) async throws -> AttestationResult {
         try await AttestationDetector.attestKey(challengeHash: challengeHash)
     }
     
-    @available(iOS 15.0, *)
     public func generateAssertion(clientDataHash: Data) async throws -> AssertionResult {
         try await AttestationDetector.generateAssertion(clientDataHash: clientDataHash)
     }
     
+    // MARK: - Device Identity
+    
+    public func deviceIdentity() throws -> DeviceIdentityBinding {
+        try DeviceIdentity.shared.binding()
+    }
+    
+    public func signedBoundReport(nonce: String = UUID().uuidString) throws -> SignedSecurityReport {
+        try DeviceIdentity.shared.sign(performCheck(), nonce: nonce, privacy: currentConfiguration().privacy)
+    }
+    
+    public func attestDevice(serverNonce: Data) async throws -> BoundAttestation {
+        try await DeviceIdentity.shared.attest(serverNonce: serverNonce)
+    }
+    
     // MARK: - AsyncStream
-    @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
         monitor.threatEvents
     }
     
-    @available(iOS 15.0, *)
     public var statusUpdates: AsyncStream<SecurityStatus> {
         monitor.statusUpdates
     }

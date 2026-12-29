@@ -57,7 +57,6 @@ public final class SecurityLogger {
     private let loggingQueue = DispatchQueue(label: "SecurityLogger.output", qos: .utility)
     
     #if canImport(os.log)
-    @available(iOS 10.0, *)
     private lazy var osLog: OSLog = {
         return OSLog(subsystem: subsystem, category: category)
     }()
@@ -191,11 +190,7 @@ public final class SecurityLogger {
     
     private func outputToSystem(_ message: String, level: LogLevel) {
         #if canImport(os.log)
-        if #available(iOS 10.0, *) {
-            os_log("%{public}@", log: osLog, type: level.osLogType, message)
-        } else {
-            NSLog("%@", message)
-        }
+        os_log("%{public}@", log: osLog, type: level.osLogType, message)
         #else
         NSLog("%@", message)
         #endif

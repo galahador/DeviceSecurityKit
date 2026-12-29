@@ -392,11 +392,9 @@ public final class EmulatorDetector {
     // MARK: - DeviceCheck Availability
 
     private static func checkDeviceCheckUnsupported() -> Bool {
-        if #available(iOS 11.0, *) {
-            if !DCDevice.current.isSupported, !ProcessInfo.processInfo.isiOSAppOnMac {
-                logger.debug(Constants.deviceCheckUnsupportedLog)
-                return true
-            }
+        if !DCDevice.current.isSupported, !ProcessInfo.processInfo.isiOSAppOnMac {
+            logger.debug(Constants.deviceCheckUnsupportedLog)
+            return true
         }
         return false
     }

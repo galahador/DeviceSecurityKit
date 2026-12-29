@@ -127,6 +127,7 @@ public final class SignatureUpdateManager: @unchecked Sendable {
         guard let manifest = try? verifyAndDecode(data, publicKey: publicKey) else { return }
         
         stateQueue.sync(flags: .barrier) {
+            if let current = _manifest, manifest.version < current.version { return }
             _manifest = manifest
         }
     }

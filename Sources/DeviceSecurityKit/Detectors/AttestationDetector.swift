@@ -139,12 +139,10 @@ public final class AttestationDetector {
 
     // MARK: - Public – async
 
-    @available(iOS 15.0, *)
     public static func attest(challengeHash: Data) async throws -> Data {
         try await attestKey(challengeHash: challengeHash).attestation
     }
 
-    @available(iOS 15.0, *)
     public static func attestKey(challengeHash: Data) async throws -> AttestationResult {
         try await withCheckedThrowingContinuation { continuation in
             attestKey(challengeHash: challengeHash) { result in
@@ -153,7 +151,6 @@ public final class AttestationDetector {
         }
     }
 
-    @available(iOS 15.0, *)
     public static func generateAssertion(clientDataHash: Data) async throws -> AssertionResult {
         try await withCheckedThrowingContinuation { continuation in
             generateAssertion(clientDataHash: clientDataHash) { result in

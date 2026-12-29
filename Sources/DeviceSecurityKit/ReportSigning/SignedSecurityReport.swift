@@ -41,6 +41,7 @@ struct DSKReportPayload: Codable {
     let nonce: String
     let generatedAt: Date
     let result: SecurityResult
+    var identity: DeviceIdentityBinding? = nil
 }
 
 // MARK: - JSON helpers

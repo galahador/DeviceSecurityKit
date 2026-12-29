@@ -8,7 +8,6 @@
 import Foundation
 import Combine
 
-@available(iOS 15.0, *)
 @MainActor
 public final class DSKObservable: ObservableObject {
     

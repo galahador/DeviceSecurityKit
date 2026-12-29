@@ -65,14 +65,10 @@ public protocol SecurityMonitorType {
     var lastDetectorDiagnostics: [String: DetectorDiagnostic] { get }
     
     // MARK: - Async
-    @available(iOS 15.0, *)
     func performCheckAsync() async -> SecurityResult
-    @available(iOS 15.0, *)
     func isSecureAsync() async -> Bool
     
-    @available(iOS 15.0, *)
     var threatEvents: AsyncStream<ThreatEvent> { get }
     
-    @available(iOS 15.0, *)
     var statusUpdates: AsyncStream<SecurityStatus> { get }
 }

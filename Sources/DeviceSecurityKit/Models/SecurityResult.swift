@@ -142,24 +142,16 @@ public struct SecurityResult: Equatable, Codable, Sendable {
     
     /// Human-readable risk level derived from `riskScore`.
     public var riskLevel: RiskLevel {
-        switch riskScore {
-        case 0.0:
-            return .none
-        case ..<0.25:
-            return .low
-        case ..<0.50:
-            return .medium
-        case ..<0.75:
-            return .high
-        default:
-            return .critical
-        }
+        RiskLevel(score: riskScore)
     }
     
     public static let secure = SecurityResult(threats: [])
     
     // MARK: - Report
-    public func generateReport(generatedAt: Date = Date()) -> String {
+    public func generateReport(generatedAt: Date = Date(), privacy: PrivacyPolicy = .standard) -> String {
+        guard privacy.evidence == .full else {
+            return applying(privacy).generateReport(generatedAt: generatedAt)
+        }
         let formatter = ISO8601DateFormatter()
         let statusText = isSecure
         ? String(localized: "Secure", bundle: .module)
@@ -188,13 +180,28 @@ public struct SecurityResult: Equatable, Codable, Sendable {
 
 // MARK: - Risk Level
 
-public enum RiskLevel: Int, Codable, Comparable, CustomStringConvertible {
+public enum RiskLevel: Int, Codable, Comparable, Sendable, CustomStringConvertible {
     case none = 0
     case low = 1
     case medium = 2
     case high = 3
     case critical = 4
     
+    public init(score: Double) {
+        switch score {
+        case ...0.0:
+            self = .none
+        case ..<0.25:
+            self = .low
+        case ..<0.50:
+            self = .medium
+        case ..<0.75:
+            self = .high
+        default:
+            self = .critical
+        }
+    }
+
     public static func < (lhs: RiskLevel, rhs: RiskLevel) -> Bool {
         return lhs.rawValue < rhs.rawValue
     }

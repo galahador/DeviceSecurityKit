@@ -36,6 +36,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var clipboardMonitoringEnabled: Bool
     public var externalDisplayDetectionEnabled: Bool
     public var keyboardExtensionDetectionEnabled: Bool
+    public var privacy: PrivacyPolicy
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -65,7 +66,8 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         mdmDetectionEnabled: Bool = false,
         clipboardMonitoringEnabled: Bool = false,
         externalDisplayDetectionEnabled: Bool = false,
-        keyboardExtensionDetectionEnabled: Bool = false
+        keyboardExtensionDetectionEnabled: Bool = false,
+        privacy: PrivacyPolicy = .standard
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -95,17 +97,13 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.clipboardMonitoringEnabled = clipboardMonitoringEnabled
         self.externalDisplayDetectionEnabled = externalDisplayDetectionEnabled
         self.keyboardExtensionDetectionEnabled = keyboardExtensionDetectionEnabled
+        self.privacy = privacy
     }
     
     // MARK: - Presets
     public static let `default` = DeviceSecurityConfiguration()
     
-    public static let jailbreakOnly = DeviceSecurityConfiguration(
-        jailbreakCheckEnabled: true,
-        debuggerCheckEnabled: false,
-        emulatorCheckEnabled: false,
-        reverseEngineeringCheckEnabled: false
-    )
+    public static let jailbreakOnly = disabled.withJailbreakCheck(true)
     
     public static let production = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: true,
@@ -224,7 +222,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withAppIntegrityCheck(_ enabled: Bool, expectedTeamID: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.appIntegrityCheckEnabled = enabled
-        config.expectedTeamID = expectedTeamID
+        if let expectedTeamID { config.expectedTeamID = expectedTeamID }
         return config
     }
     
@@ -264,7 +262,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
                                          expectedCertificateHash: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.antiRepackagingEnabled = enabled
-        config.expectedCertificateHash = expectedCertificateHash
+        if let expectedCertificateHash { config.expectedCertificateHash = expectedCertificateHash }
         return config
     }
     
@@ -319,6 +317,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public func withExternalDisplayDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.externalDisplayDetectionEnabled = enabled
+        return config
+    }
+    
+    public func withPrivacy(_ policy: PrivacyPolicy) -> DeviceSecurityConfiguration {
+        var config = self
+        config.privacy = policy
         return config
     }
     

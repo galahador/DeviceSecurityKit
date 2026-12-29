@@ -32,7 +32,8 @@ internal struct SystemImageValidator {
     }
 
     internal func isSystemImage(_ path: String) -> Bool {
-        systemPrefixes.contains { normalizedImagePath(path).hasPrefix($0) }
+        let normalized = normalizedImagePath(path)
+        return systemPrefixes.contains { normalized.hasPrefix($0) }
     }
 
     internal func pathRelativeToAppBundle(_ path: String) -> String? {

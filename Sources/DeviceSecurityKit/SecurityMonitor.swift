@@ -49,6 +49,25 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             self.configuration = configuration
         }
 
+        mutating func pruneExpiredHistory(now: Date = Date()) -> Bool {
+            guard let retention = configuration.privacy.historyRetention else { return false }
+            let before = threatHistory.count
+            threatHistory.removeAll { now.timeIntervalSince($0.detectedAt) > max(retention, 0) }
+            return threatHistory.count != before
+        }
+
+        mutating func enforcePrivacyOnHistory(now: Date = Date()) -> Bool {
+            var changed = pruneExpiredHistory(now: now)
+            let policy = configuration.privacy
+            guard policy.evidence != .full else { return changed }
+            let redacted = threatHistory.map { $0.applying(policy) }
+            if redacted != threatHistory {
+                threatHistory = redacted
+                changed = true
+            }
+            return changed
+        }
+
         mutating func trimHistory() {
             if threatHistory.count > threatHistoryMaxSize {
                 threatHistory.removeFirst(threatHistory.count - threatHistoryMaxSize)
@@ -69,9 +88,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var threatContinuations: [AsyncStream<ThreatEvent>.Continuation] = []
         var statusContinuations: [AsyncStream<SecurityStatus>.Continuation] = []
         var persist = false
+        var sinkResult = SecurityResult()
     }
 
     private let state: LockedState<State>
+    private let runningDetectors = LockedState<Set<String>>([])
     private let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
 
     // MARK: - Public Properties
@@ -119,7 +140,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     public var threatHistory: [ThreatEvent] {
-        state.withLock { $0.threatHistory }
+        state.withLock { s in
+            guard let retention = s.configuration.privacy.historyRetention else { return s.threatHistory }
+            let now = Date()
+            return s.threatHistory.filter { now.timeIntervalSince($0.detectedAt) <= max(retention, 0) }
+        }
     }
 
     public var threatHistoryMaxSize: Int {
@@ -179,8 +204,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             initial.threatHistory = ThreatHistoryStore.shared.load()
             initial.trimHistory()
         }
+        let pruned = initial.enforcePrivacyOnHistory()
         state = LockedState(initial)
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
+        if pruned && configuration.threatHistoryPersistenceEnabled { schedulePersist() }
     }
 
     deinit {
@@ -190,11 +217,17 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     // MARK: - Configuration
 
     public func configure(_ configuration: DeviceSecurityConfiguration) {
-        let shouldLoadPersisted = state.withLock { s -> Bool in
-            let wasEnabled = s.configuration.threatHistoryPersistenceEnabled
+        let (shouldLoadPersisted, previous, monitoring) = state.withLock { s -> (Bool, DeviceSecurityConfiguration, Bool) in
+            let previous = s.configuration
             s.configuration = configuration
-            return configuration.threatHistoryPersistenceEnabled && !wasEnabled && s.threatHistory.isEmpty
+            let load = configuration.threatHistoryPersistenceEnabled && !previous.threatHistoryPersistenceEnabled && s.threatHistory.isEmpty
+            return (load, previous, s.isMonitoring)
         }
+        checkLock.lock()
+        _cacheEpoch += 1
+        _lastCheckResult = nil
+        _lastCheckTime = nil
+        checkLock.unlock()
         if shouldLoadPersisted {
             let persisted = ThreatHistoryStore.shared.load()
             if !persisted.isEmpty {
@@ -204,11 +237,28 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
                 }
             }
         }
+        let pruned = state.withLock { $0.enforcePrivacyOnHistory() }
+        if pruned && configuration.threatHistoryPersistenceEnabled { schedulePersist() }
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
 
-        if state.withLock({ $0.isMonitoring }) {
+        if monitoring {
+            syncObservers(from: previous, to: configuration)
             timerQueue.async { [weak self] in self?.runChecks() }
         }
+    }
+
+    private func syncObservers(from previous: DeviceSecurityConfiguration?, to cfg: DeviceSecurityConfiguration) {
+        if cfg.screenshotDetectionEnabled { ScreenshotDetector.startObserving() }
+        else if previous?.screenshotDetectionEnabled == true { ScreenshotDetector.stopObserving() }
+
+        if cfg.clipboardMonitoringEnabled { ClipboardMonitor.startObserving() }
+        else if previous?.clipboardMonitoringEnabled == true { ClipboardMonitor.stopObserving() }
+
+        if cfg.externalDisplayDetectionEnabled { ExternalDisplayDetector.startObserving() }
+        else if previous?.externalDisplayDetectionEnabled == true { ExternalDisplayDetector.stopObserving() }
+
+        if cfg.keyboardExtensionDetectionEnabled { KeyboardExtensionMonitor.startObserving() }
+        else if previous?.keyboardExtensionDetectionEnabled == true { KeyboardExtensionMonitor.stopObserving() }
     }
 
     public func currentConfiguration() -> DeviceSecurityConfiguration {
@@ -296,6 +346,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     private var _lastCheckResult: SecurityResult?
     private var _lastCheckTime: Date?
     private var _checkCoalescingWindow: TimeInterval = 0.5
+    private var _cacheEpoch = 0
 
     public var checkCoalescingWindow: TimeInterval {
         get { checkLock.lock(); defer { checkLock.unlock() }; return _checkCoalescingWindow }
@@ -322,6 +373,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             return cached
         }
         var ownGroup: DispatchGroup?
+        let epoch = _cacheEpoch
         if let inFlight = _inFlightCheckGroup {
             if Thread.isMainThread {
                 if let cached = _lastCheckResult {
@@ -348,11 +400,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         let (result, diagnostics) = gatherThreats()
         let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
         let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
-        fire(outcome, result: result, timedOut: timedOut)
+        fire(outcome, timedOut: timedOut)
 
         checkLock.lock()
-        _lastCheckResult = result
-        _lastCheckTime = Date()
+        if epoch == _cacheEpoch {
+            _lastCheckResult = result
+            _lastCheckTime = Date()
+        }
         if ownGroup != nil { _inFlightCheckGroup = nil }
         checkLock.unlock()
 
@@ -362,7 +416,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     // MARK: - Async
 
-    @available(iOS 15.0, *)
     public func performCheckAsync() async -> SecurityResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -376,13 +429,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
     }
 
-    @available(iOS 15.0, *)
     public func isSecureAsync() async -> Bool {
         await performCheckAsync().isSecure
     }
 
     // MARK: - AsyncStream
-    @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {
         let id = UUID()
         return AsyncStream { continuation in
@@ -393,7 +444,6 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
     }
 
-    @available(iOS 15.0, *)
     public var statusUpdates: AsyncStream<SecurityStatus> {
         let id = UUID()
         return AsyncStream { continuation in
@@ -420,21 +470,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
 #endif
 
-        if cfg.screenshotDetectionEnabled {
-            ScreenshotDetector.startObserving()
-        }
-
-        if cfg.clipboardMonitoringEnabled {
-            ClipboardMonitor.startObserving()
-        }
-
-        if cfg.externalDisplayDetectionEnabled {
-            ExternalDisplayDetector.startObserving()
-        }
-
-        if cfg.keyboardExtensionDetectionEnabled {
-            KeyboardExtensionMonitor.startObserving()
-        }
+        syncObservers(from: nil, to: cfg)
 
         timerQueue.async { [weak self] in
             guard let self else { return }
@@ -522,11 +558,18 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             diagnostics[name] = DetectorDiagnostic(duration: Date().timeIntervalSince(start), timedOut: false)
             return value
         }
+        let alreadyRunning = runningDetectors.withLock { !$0.insert(name).inserted }
+        if alreadyRunning {
+            diagnostics[name] = DetectorDiagnostic(duration: 0, timedOut: true)
+            Self.logger.warning("Detector \(name) skipped, previous run still in progress")
+            return nil
+        }
         var result: T?
         let group = DispatchGroup()
         group.enter()
-        Self.detectorQueue.async {
+        Self.detectorQueue.async { [runningDetectors] in
             result = body()
+            runningDetectors.withLock { _ = $0.remove(name) }
             group.leave()
         }
         let status = group.wait(timeout: .now() + timeout)
@@ -639,8 +682,10 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         s.previousThreats = currentThreats
 
         let now = Date()
+        let privacy = s.configuration.privacy
+        outcome.sinkResult = result.applying(privacy)
         outcome.historyEvents = newThreats.map { threat in
-            ThreatEvent(threat: threat, severity: threat.severity, detectedAt: now, evidence: result.evidence[threat] ?? [])
+            ThreatEvent(threat: threat, severity: threat.severity, detectedAt: now, evidence: privacy.apply(to: result.evidence[threat] ?? []))
         }
         outcome.callbackEvents = outcome.historyEvents.filter { event in
             guard let last = s.lastThreatCallbackTime[event.threat] else { return true }
@@ -651,10 +696,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         outcome.currentThreats = Array(currentThreats)
 
+        let pruned = s.pruneExpiredHistory(now: now)
+        if pruned || !outcome.historyEvents.isEmpty {
+            outcome.persist = s.configuration.threatHistoryPersistenceEnabled
+        }
         if !outcome.historyEvents.isEmpty {
             s.threatHistory.append(contentsOf: outcome.historyEvents)
             s.trimHistory()
-            outcome.persist = s.configuration.threatHistoryPersistenceEnabled
             outcome.threatContinuations = Array(s.threatEventContinuations.values)
         }
         if outcome.statusChange != nil {
@@ -669,7 +717,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         return outcome
     }
 
-    private func fire(_ outcome: CycleOutcome, result: SecurityResult, timedOut: [String]) {
+    private func fire(_ outcome: CycleOutcome, timedOut: [String]) {
         for event in outcome.historyEvents {
             for continuation in outcome.threatContinuations { continuation.yield(event) }
         }
@@ -709,7 +757,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             for detector in timedOut {
                 for sink in sinks { sink.detectorTimedOut(detector) }
             }
-            for sink in sinks { sink.checkCompleted(result) }
+            for sink in sinks { sink.checkCompleted(outcome.sinkResult) }
         }
     }
 

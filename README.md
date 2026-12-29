@@ -15,7 +15,7 @@
 <p align="center">
 
 ![Swift](https://img.shields.io/badge/Swift-5.9+-F05138?style=for-the-badge&logo=swift&logoColor=white)
-![iOS](https://img.shields.io/badge/iOS-15.0+-000000?style=for-the-badge&logo=apple&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-16.0+-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![visionOS](https://img.shields.io/badge/visionOS-1.0+-000000?style=for-the-badge&logo=apple&logoColor=white)
 ![SPM](https://img.shields.io/badge/SPM-Compatible-4BC51D?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
@@ -51,6 +51,10 @@
 | ⌨️ Keyboard Extension Detection | Flags third-party keyboards active while a sensitive field (password, OTP, payment) is being edited |
 | 🎯 Concurrent Threat Tracking | `currentThreats` exposes every threat active right now, not just the most severe one |
 | 🌍 Localization | All user-facing strings (threat/status/severity descriptions, reports) ship via a String Catalog and adapt to the device's locale |
+| 🎚️ Risk Engine | Dynamic risk scoring with threat correlation and context-aware sensitivity (`RiskEngine`, `RiskContext`) |
+| 🧪 False Positive Management | Per-threat confidence scores, evidence weighting and suspicious vs. confirmed verdicts (`ConfidencePolicy`) |
+| 🔒 Privacy Mode | Control what evidence leaves the device, redact sensitive values and set history retention (`PrivacyPolicy`) |
+| 🪪 Hardware-Backed Device Identity | Binds the app installation, App Attest key and Secure Enclave key together (`DeviceIdentity`) |
 | 🔏 Signed Reports | Tamper-evident `SignedSecurityReport` with Secure Enclave-backed ECDSA signing — backends can verify reports weren't forged or replayed client-side |
 
 ---
@@ -92,16 +96,199 @@ dependencies: [
 <summary><h2>⚡ Quick Start</h2></summary>
 ## 
 
+Everything is configured in **one place**: `DSK.shared.launch { ... }`. Call it once, as early as possible.
+
+### 1. Info.plist (only if you use these features)
+
+```xml
+<key>BGTaskSchedulerPermittedIdentifiers</key>
+<array>
+    <string>com.example.app.dsk-refresh</string>
+</array>
+```
+
+Add the background-task identifier only if you set `backgroundTaskIdentifier`. If it is missing from the list, DSK logs a warning and skips background checks. For App Attest, enable the **App Attest** capability in Xcode (Signing & Capabilities).
+
+### 2. Launch DSK
+
+UIKit — `AppDelegate`:
+
 ```swift
 import DeviceSecurityKit
 
-DSK.shared
-    .configure(.production)
-    .onThreatDetected { threat in
-        print("Threat: \(threat.description)")
+func application(_ application: UIApplication,
+                 didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+
+    DSK.shared.launch {
+        $0.configuration = DeviceSecurityConfiguration.production
+            .withAppIntegrityCheck(true, expectedTeamID: "ABCDE12345")
+            .withAntiRepackagingCheck(true, expectedCertificateHash: "a1b2c3...")
+            .withVPNProxyDetection(true, allowedBundleIDs: ["com.example.corporate-vpn"])
+            .withThreatHistoryPersistence(true)
+
+        $0.monitoringInterval = 60
+        $0.minMonitoringInterval = 10
+        $0.maxMonitoringInterval = 600
+        $0.threatHistoryMaxSize = 200
+
+        $0.onThreatDetected = { threat in print("Threat: \(threat.description)") }
+        $0.onStatusChange = { status in print("Status: \(status)") }
+
+        $0.countermeasure(forMinimumSeverity: .critical) { _ in
+            AuthManager.shared.clearTokens()
+        }
+        $0.eventSinks = [SecurityAuditLogger()]
+
+        $0.privacy = PrivacyPolicy(evidence: .redacted, historyRetention: 7 * 24 * 60 * 60)
+
+        $0.riskContext = RiskContext(sensitivity: .elevated,
+                                     ignoredThreats: [.mdmDetected],
+                                     confidencePolicy: ConfidencePolicy(minimumConfidence: 0.3))
+
+        $0.signatureUpdates = .init(publicKey: signaturePublicKey, manifestURL: manifestURL)
+        $0.backgroundTaskIdentifier = "com.example.app.dsk-refresh"
+        $0.prepareDeviceIdentity = true
     }
-    .start()
+    return true
+}
 ```
+
+SwiftUI — `App`:
+
+```swift
+@main
+struct MyApp: App {
+    init() {
+        DSK.shared.launch {
+            $0.configuration = .production
+            $0.onThreatDetected = { print($0.description) }
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup { ContentView() }
+    }
+}
+```
+
+Only set what you need — every option is optional and unset options keep their defaults.
+
+### 3. `DSKSetup` options
+
+| Option | Default | Purpose |
+|--------|---------|---------|
+| `configuration` | `.default` | Which detectors run (`.default`, `.production`, `.minimal`, `.jailbreakOnly`, `.disabled`, or a custom one) |
+| `monitoringInterval` / `minMonitoringInterval` / `maxMonitoringInterval` | 60 / 5 / 300 s | Adaptive monitoring cadence |
+| `threatCallbackThrottleInterval` | 300 s | Minimum gap between repeated callbacks for the same threat |
+| `checkCoalescingWindow` | 0.5 s | Merges rapid `performCheck()` calls into one sweep |
+| `threatHistoryMaxSize` | 100 | Size of the threat history ring buffer |
+| `screenRecordingProvider` | system provider | Custom screen-recording source |
+| `onStatusChange` / `onThreatDetected` / `onThreatEvent` | none | Callbacks (one closure each; use `eventSinks` for several observers) |
+| `countermeasure(...)` / `countermeasures` | none | Automatic responses to threats |
+| `eventSinks` | none | `SecurityEventSink` observers |
+| `privacy` | `.standard` | Evidence disclosure, device-identity inclusion and history retention (overrides `configuration.privacy`) |
+| `riskContext` | `.standard` | Sensitivity, ignored threats and confidence policy for risk scoring |
+| `signatureUpdates` | none | Signed remote updates to detection lists, fetched in the background |
+| `backgroundTaskIdentifier` | none | Registers and schedules `BGAppRefreshTask` checks |
+| `prepareDeviceIdentity` | `false` | Creates the install/Secure Enclave identity binding at launch |
+| `autoStart` | `true` | Start monitoring at the end of `launch` |
+
+`launch` runs once; later calls are ignored and logged. Change detectors at runtime with `DSK.shared.configure(_:)`, and stop or restart with `stop()` / `start()`.
+
+### 4. Use it
+
+```swift
+let result = DSK.shared.performCheck()
+
+DSK.shared.status
+DSK.shared.currentThreats
+DSK.shared.riskAssessment(for: result)
+DSK.shared.threatConfidences(for: result)
+try DSK.shared.signedBoundReport(nonce: serverNonce)
+try await DSK.shared.attestDevice(serverNonce: nonceData)
+```
+
+</details>
+
+<details>
+<summary><h2>🎚️ Risk, Confidence & Device Identity</h2></summary>
+
+### Risk Engine
+
+`riskAssessment(for:)` scores a result dynamically instead of by fixed severity. Each threat contributes by severity and confidence, correlated threats (for example jailbreak + Frida, or repackaged + app-integrity failure) add a bonus, and `RiskContext` scales or filters the outcome.
+
+```swift
+let assessment = DSK.shared.riskAssessment(for: result)
+assessment.score          // 0...1
+assessment.level          // .none … .critical
+assessment.contributions  // per-threat weight
+assessment.correlations   // matched correlation rules
+```
+
+`SecurityResult.riskScore` / `riskLevel` keep their original severity-based behavior.
+
+### False Positive Management
+
+Every detection gets a confidence score derived from its evidence. Several corroborating signals raise it; one weak signal stays *suspicious*.
+
+```swift
+for item in DSK.shared.threatConfidences(for: result) {
+    print(item.threat, item.score, item.verdict)   // .suspicious or .confirmed
+}
+
+result.confirmedThreats()
+result.suspiciousThreats(policy: ConfidencePolicy(confirmedThreshold: 0.9))
+```
+
+`ConfidencePolicy.confirmedThreshold` (default 0.8) separates the two verdicts; `minimumConfidence` drops weak detections entirely.
+
+### Privacy Mode
+
+`PrivacyPolicy` controls what leaves the detection layer. Set it with `$0.privacy` in `launch` (or `configuration.withPrivacy(_:)`).
+
+```swift
+DSK.shared.launch {
+    $0.privacy = PrivacyPolicy(
+        evidence: .redacted,
+        includeDeviceIdentity: false,
+        historyRetention: 24 * 60 * 60
+    )
+}
+// or the preset:
+$0.privacy = .strict
+```
+
+| Option | Values | Effect |
+|--------|--------|--------|
+| `evidence` | `.full` (default) | Evidence strings are passed through unchanged |
+| | `.redacted` | Values (paths, env vars, library names) are replaced by short hashes: `suspiciousPath(<h:3fa9c1d2>)`. The kind of signal is kept and the same value always hashes the same, so a backend can still correlate known indicators |
+| | `.omitted` | No evidence at all, only which threats were found |
+| `includeDeviceIdentity` | `true` (default) | `signedBoundReport` embeds the install/Secure Enclave binding; `false` omits it |
+| `historyRetention` | `nil` (default) or seconds | Threat events older than this are dropped from memory and from the persisted Keychain copy |
+
+The policy applies to everything DSK hands out or stores: threat history, `onThreatEvent`, event sinks (`threatDetected`, `checkCompleted`), `threatEvents`, persisted history, `signedCheck()`, `signedBoundReport()` and `generateReport(privacy:)`. `performCheck()` still returns the raw result so your own decisions are unaffected. Tightening the policy at runtime also re-redacts and re-prunes existing history.
+
+Redacted hashes are short and unsalted, meant for correlation, not for protecting guessable values such as well-known jailbreak paths. Retention uses the device clock.
+
+### Hardware-Backed Device Identity
+
+`DeviceIdentity` ties together the app installation, the App Attest key and the Secure Enclave signing key. App Attest signs a challenge that commits to the install ID and the Secure Enclave public key, so your server can verify all three belong to the same device and install.
+
+```swift
+let attestation = try await DSK.shared.attestDevice(serverNonce: nonce)
+// send attestation.binding (installID, secureEnclavePublicKey, digest) and
+// attestation.attestation (keyId, attestation) to your backend
+
+let report = try DSK.shared.signedBoundReport(nonce: nonceString)
+report.isIdentityConsistent()
+```
+
+On a reinstall or a restore to another device, the identity rotates automatically: the old App Attest key and signing key are discarded and a new install ID is issued. Your backend must re-register after that. Call `DeviceIdentity.shared.reset()` to force a rotation.
+
+Backend check: recompute `SHA256(serverNonce ‖ binding.digest)` and compare it with the challenge inside the App Attest attestation; verify `binding.digest` from `installID` and the public key; verify the report signature with that same public key.
+
+</details>
+
 </details>
 
 <details>
@@ -110,31 +297,24 @@ DSK.shared
 ### Configure
 
 ```swift
-DSK.shared
-    .configure(.production)
-    .start()
+DSK.shared.launch { $0.configuration = .production }
 ```
 
 ### Threat Monitoring
 
 ```swift
-DSK.shared
-    .onThreatDetected { threat in
-        print(threat.description)
-    }
-    .start()
+DSK.shared.launch {
+    $0.onThreatDetected = { threat in print(threat.description) }
+}
 ```
 
 ### Security Status Monitoring
 
 ```swift
-DSK.shared
-    .onStatusChange { status in
-        print(status)
-    }
-    .start()
+DSK.shared.launch {
+    $0.onStatusChange = { status in print(status) }
+}
 ```
-
 ### One-Shot Security Check
 
 ```swift
@@ -284,9 +464,7 @@ for event in history {
 Configure the buffer size (default: 100) and clear it:
 
 ```swift
-DSK.shared
-    .threatHistoryMaxSize(200)
-    .start()
+DSK.shared.launch { $0.threatHistoryMaxSize = 200 }
 
 // Later:
 DSK.shared.clearThreatHistory()
@@ -300,9 +478,7 @@ Opt in to persist `threatHistory` to the Keychain so a tampering event survives 
 let config = DeviceSecurityConfiguration.default
     .withThreatHistoryPersistence(true)
 
-DSK.shared
-    .configure(config)
-    .start()
+DSK.shared.launch { $0.configuration = config }
 ```
 
 History is rehydrated from the Keychain on init when enabled, and `clearThreatHistory()` also wipes the persisted copy. Disabled by default.
@@ -333,8 +509,8 @@ struct ContentView: View {
 <summary><h2>🚨 Responding To Threats</h2></summary>
 
 ```swift
-DSK.shared
-    .onThreatDetected { threat in
+DSK.shared.launch {
+    $0.onThreatDetected = { threat in
 
         switch threat.severity {
 
@@ -358,7 +534,7 @@ DSK.shared
             break
         }
     }
-    .start()
+}
 ```
 </details>
 
@@ -368,11 +544,13 @@ DSK.shared
 ### Presets
 
 ```swift
-.configure(.default)
-.configure(.production)
-.configure(.jailbreakOnly)
-.configure(.disabled)
+DSK.shared.launch { $0.configuration = .default }
+DSK.shared.launch { $0.configuration = .production }
+DSK.shared.launch { $0.configuration = .jailbreakOnly }
+DSK.shared.launch { $0.configuration = .disabled }
 ```
+
+(Each line is an alternative — call `launch` once. Use `DSK.shared.configure(_:)` to switch later.)
 
 ### Custom Configuration
 
@@ -408,9 +586,7 @@ let config = DeviceSecurityConfiguration.default
     .withExternalDisplayDetection(true)
     .withKeyboardExtensionDetection(true)
 
-DSK.shared
-    .configure(config)
-    .start()
+DSK.shared.launch { $0.configuration = config }
 ```
 
 ### Clipboard Monitoring
@@ -501,6 +677,16 @@ print(
 
 `SignatureUpdateManager` extends DSK's built-in detection lists (jailbreak paths, debugger process names, reverse-engineering libraries, etc.) with additional entries from a remotely-distributed, Ed25519-signed manifest. Detectors append these entries to their static lists, so you can react to newly-discovered jailbreak tools or hooking frameworks without shipping an app update.
 
+Set `signatureUpdates` in `launch` and DSK configures the key and fetches the manifest in the background:
+
+```swift
+DSK.shared.launch {
+    $0.signatureUpdates = .init(publicKey: yourEd25519PublicKey, manifestURL: manifestURL)
+}
+```
+
+Or drive it manually:
+
 ```swift
 SignatureUpdateManager.shared
     .configure(publicKey: yourEd25519PublicKey)
@@ -535,9 +721,7 @@ The manifest is a signed envelope (`payload` + `signature`); `update(from:)` ver
 <summary><h2>⏱️ Monitoring Interval</h2></summary>
 
 ```swift
-DSK.shared
-    .monitoringInterval(30)
-    .start()
+DSK.shared.launch { $0.monitoringInterval = 30 }
 ```
 
 Default: `60 seconds`
@@ -550,11 +734,11 @@ DSK uses exponential backoff to balance responsiveness with efficiency:
 - **Consecutive clean cycles** — interval doubles each cycle: `base × 2^cleanCycles`, clamped to `[min, max]`.
 
 ```swift
-DSK.shared
-    .monitoringInterval(60)        // base interval
-    .minMonitoringInterval(10)     // fastest re-check
-    .maxMonitoringInterval(600)    // slowest backoff
-    .start()
+DSK.shared.launch {
+    $0.monitoringInterval = 60       // base interval
+    $0.minMonitoringInterval = 10    // fastest re-check
+    $0.maxMonitoringInterval = 600   // slowest backoff
+}
 ```
 
 Query the current adaptive interval at any time:
@@ -570,9 +754,7 @@ call sites within milliseconds of each other) are coalesced into a single
 detector sweep instead of each triggering a full ~20-detector pass:
 
 ```swift
-DSK.shared
-    .checkCoalescingWindow(0.5) // default: 0.5s
-    .start()
+DSK.shared.launch { $0.checkCoalescingWindow = 0.5 } // default: 0.5s
 ```
 
 ### Background Monitoring (BGTaskScheduler)
@@ -580,18 +762,12 @@ DSK.shared
 DSK can run a security check while the app is suspended, via `BGAppRefreshTask`:
 
 ```swift
-let identifier = "com.example.app.dsk-refresh"
-
-DSK.shared
-    .registerBackgroundTask(identifier: identifier)
-
-let submitted = DSK.shared.scheduleBackgroundCheck(identifier: identifier)
+DSK.shared.launch {
+    $0.backgroundTaskIdentifier = "com.example.app.dsk-refresh"
+}
 ```
 
-`registerBackgroundTask(identifier:)` should be called during app launch (before `applicationDidFinishLaunching` returns). Each run automatically reschedules the next check and calls `performCheckAsync()`.
-
-`scheduleBackgroundCheck(identifier:earliestBeginDate:)` returns `@discardableResult Bool` — `false` if `BGTaskScheduler` rejected the submission (e.g. too many pending requests), which is also logged via `SecurityLogger`.
-
+`launch` must run during app launch (before `application(_:didFinishLaunchingWithOptions:)` returns) so the task can be registered. Each run automatically reschedules the next check and calls `performCheckAsync()`. If the identifier is not listed in `BGTaskSchedulerPermittedIdentifiers`, DSK logs a warning and skips background checks instead of crashing.
 Add the identifier to your `Info.plist`:
 
 ```xml
@@ -611,29 +787,32 @@ Countermeasures are automatic actions that fire when a threat is detected.
 ### Any Threat
 
 ```swift
-DSK.shared
-    .countermeasure(throttled: false) { threat in
+DSK.shared.launch {
+    $0.countermeasure(throttled: false) { threat in
         Analytics.log("dsk_threat", ["type": threat.rawValue])
     }
+}
 ```
 
 ### Specific Threat
 
 ```swift
-DSK.shared
-    .countermeasure(for: .jailbreak, throttled: true) { _ in
+DSK.shared.launch {
+    $0.countermeasure(for: .jailbreak, throttled: true) { _ in
         AuthManager.shared.clearTokens()
     }
+}
 ```
 
 ### Severity-Based
 
 ```swift
-DSK.shared
-    .countermeasure(forMinimumSeverity: .critical, throttled: true) { threat in
+DSK.shared.launch {
+    $0.countermeasure(forMinimumSeverity: .critical, throttled: true) { threat in
         KeychainManager.shared.wipe()
         exit(0)
     }
+}
 ```
 
 ### Custom Countermeasure Object
@@ -646,7 +825,7 @@ let cm = Countermeasure(
     exit(0)
 }
 
-DSK.shared.addCountermeasure(cm)
+DSK.shared.launch { $0.countermeasures = [cm] }
 ```
 
 ### Remove Countermeasures
@@ -656,7 +835,7 @@ DSK.shared.removeCountermeasure(cm)
 DSK.shared.removeAllCountermeasures()
 ```
 
-> Throttled countermeasures execute once every 300 seconds per threat type. Adjust with `.threatCallbackThrottleInterval(_:)`.
+> Throttled countermeasures execute once every 300 seconds per threat type. Adjust with `threatCallbackThrottleInterval` in `launch`.
 
 </details>
 
@@ -683,7 +862,7 @@ final class SecurityAuditLogger: SecurityEventSink {
 }
 
 let sink = SecurityAuditLogger()
-DSK.shared.addEventSink(sink)
+DSK.shared.launch { $0.eventSinks = [sink] }
 
 // Later:
 DSK.shared.removeEventSink(sink)
@@ -707,9 +886,7 @@ for (name, diagnostic) in DSK.shared.lastDetectorDiagnostics {
 `isScreenBeingRecorded()` is backed by `UIScreen.main.isCaptured` on iOS by default (always `false` on visionOS, which has no `UIScreen`). Inject your own `ScreenRecordingProvider` conformer for testing or custom logic:
 
 ```swift
-DSK.shared
-    .screenRecordingProvider(myCustomProvider)
-    .start()
+DSK.shared.launch { $0.screenRecordingProvider = myCustomProvider }
 ```
 
 </details>
@@ -739,6 +916,8 @@ DSK.shared
 | configure() | Update configuration |
 | onStatusChange() | Status callback |
 | onThreatDetected() | Threat callback |
+
+`SecurityMonitor` is the standalone engine. App integration goes through `DSK.shared.launch { ... }`, which configures an internal `SecurityMonitor` for you.
 
 ---
 
@@ -797,7 +976,7 @@ All user-facing strings — `SecurityThreat.description`, `ThreatSeverity.descri
 
 | Requirement | Version |
 |-------------|----------|
-| iOS | 15.0+ |
+| iOS | 16.0+ |
 | visionOS | 1.0+ |
 | Swift | 5.9+ |
 | Xcode | 15.0+ |

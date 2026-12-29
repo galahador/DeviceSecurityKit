@@ -28,7 +28,6 @@ public extension Countermeasure {
         }
     }
     
-    @available(iOS 15.0, *)
     static func blurWindow(trigger: Trigger = .anyThreat,
                            throttled: Bool = true,
                            style: UIBlurEffect.Style = .systemMaterialDark) -> Countermeasure {
@@ -60,7 +59,6 @@ internal enum KeychainWiper {
 }
 
 // MARK: - Blur Overlay
-@available(iOS 15.0, *)
 internal enum BlurOverlay {
     private static let overlayTag = 979_797
     
