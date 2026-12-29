@@ -228,6 +228,21 @@ public final class DSK: DSKClient, @unchecked Sendable {
         try await AttestationDetector.generateAssertion(clientDataHash: clientDataHash)
     }
     
+    // MARK: - Device Identity
+    
+    public func deviceIdentity() throws -> DeviceIdentityBinding {
+        try DeviceIdentity.shared.binding()
+    }
+    
+    public func signedBoundReport(nonce: String = UUID().uuidString) throws -> SignedSecurityReport {
+        try DeviceIdentity.shared.sign(performCheck(), nonce: nonce)
+    }
+    
+    @available(iOS 15.0, *)
+    public func attestDevice(serverNonce: Data) async throws -> BoundAttestation {
+        try await DeviceIdentity.shared.attest(serverNonce: serverNonce)
+    }
+    
     // MARK: - AsyncStream
     @available(iOS 15.0, *)
     public var threatEvents: AsyncStream<ThreatEvent> {

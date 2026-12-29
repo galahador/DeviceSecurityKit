@@ -25,8 +25,12 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     }
 
     public func sign(_ result: SecurityResult, nonce: String) throws -> SignedSecurityReport {
+        try sign(result, nonce: nonce, identity: nil)
+    }
+
+    internal func sign(_ result: SecurityResult, nonce: String, identity: DeviceIdentityBinding?) throws -> SignedSecurityReport {
         let now = Date()
-        let inner = DSKReportPayload(nonce: nonce, generatedAt: now, result: result)
+        let inner = DSKReportPayload(nonce: nonce, generatedAt: now, result: result, identity: identity)
         let payloadData = try JSONEncoder.dskReport.encode(inner)
         let (sig, pubKey) = try signAndExportPublicKey(payloadData)
         return SignedSecurityReport(payload: payloadData, signature: sig, publicKey: pubKey, generatedAt: now)
