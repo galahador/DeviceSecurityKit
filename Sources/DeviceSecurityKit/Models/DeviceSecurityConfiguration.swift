@@ -40,6 +40,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var jailbreakForkCheckEnabled: Bool
     public var enforceInDebugBuilds: Bool
     public var ignoredChecks: Set<String>
+    public var flagDetectorTimeouts: Bool
     public var sensitiveMethods: [SensitiveMethod]
     public var debuggerDenyAttachEnabled: Bool
     public var installSourceCheckEnabled: Bool
@@ -79,6 +80,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         jailbreakForkCheckEnabled: Bool = false,
         enforceInDebugBuilds: Bool = false,
         ignoredChecks: Set<String> = [],
+        flagDetectorTimeouts: Bool = false,
         sensitiveMethods: [SensitiveMethod] = [],
         debuggerDenyAttachEnabled: Bool = false,
         installSourceCheckEnabled: Bool = false,
@@ -117,6 +119,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.jailbreakForkCheckEnabled = jailbreakForkCheckEnabled
         self.enforceInDebugBuilds = enforceInDebugBuilds
         self.ignoredChecks = ignoredChecks
+        self.flagDetectorTimeouts = flagDetectorTimeouts
         self.sensitiveMethods = sensitiveMethods
         self.debuggerDenyAttachEnabled = debuggerDenyAttachEnabled
         self.installSourceCheckEnabled = installSourceCheckEnabled
@@ -376,6 +379,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         return config
     }
     
+    public func withFlagDetectorTimeouts(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.flagDetectorTimeouts = enabled
+        return config
+    }
+
     public func withSensitiveMethods(_ methods: [SensitiveMethod]) -> DeviceSecurityConfiguration {
         var config = self
         config.sensitiveMethods = methods

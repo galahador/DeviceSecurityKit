@@ -108,7 +108,14 @@ extension SecurityMonitor {
         var diagnostics: [String: DetectorDiagnostic] = [:]
 
         for entry in detectorEntries(cfg, provider) where entry.enabled {
-            if let raw = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
+            let name = entry.threat.rawValue
+            let outcome = runDetector(name: name, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil
+            if outcome == nil, cfg.flagDetectorTimeouts, !cfg.ignoredChecks.contains("detectorTimedOut"), diagnostics[name]?.timedOut == true {
+                threats.append(entry.threat)
+                evidence[entry.threat] = ["detectorTimedOut"]
+                continue
+            }
+            if let raw = outcome {
                 let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Self.checkID($0)) }
                 guard !found.isEmpty else { continue }
                 threats.append(entry.threat)

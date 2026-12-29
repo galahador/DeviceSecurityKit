@@ -6,7 +6,21 @@
 //
 
 import XCTest
+import MachO
 @testable import DeviceSecurityKit
+
+extension XCTestCase {
+    func checkOffMain(_ monitor: SecurityMonitor) -> SecurityResult {
+        let done = expectation(description: "check")
+        var result = SecurityResult()
+        DispatchQueue.global().async {
+            result = monitor.performCheck()
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        return result
+    }
+}
 
 final class InjectionTests: XCTestCase {
 
@@ -48,9 +62,9 @@ final class InjectionTests: XCTestCase {
         let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.2)
         let monitor = SecurityMonitor(configuration: config, detectors: [SlowAfterFirstDetector()])
         monitor.checkCoalescingWindow = 0
-        _ = monitor.performCheck()
-        _ = monitor.performCheck()
-        _ = monitor.performCheck()
+        _ = checkOffMain(monitor)
+        _ = checkOffMain(monitor)
+        _ = checkOffMain(monitor)
         XCTAssertEqual(monitor.threatHistory.filter { $0.threat == .mdmDetected }.count, 1)
         XCTAssertTrue(monitor.currentThreats.contains(.mdmDetected))
     }
@@ -141,5 +155,53 @@ final class SensitiveMethodTests: XCTestCase {
             .withSensitiveMethods([SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret")])
         let result = SecurityMonitor(configuration: config).performCheck()
         XCTAssertTrue(result.evidence(for: .methodSwizzling).contains { $0.hasPrefix("sensitiveMethodHooked") })
+    }
+}
+
+final class TimeoutAndDopamineTests: XCTestCase {
+
+    private struct Sleeper: Detector {
+        let threat = SecurityThreat.fridaDetected
+        func run() -> [String]? { Thread.sleep(forTimeInterval: 0.6); return nil }
+    }
+
+    func testStalledDetectorIsInvisibleByDefault() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1)
+        let result = checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()]))
+        XCTAssertTrue(result.threats.isEmpty)
+    }
+
+    func testStalledDetectorIsFlaggedWhenEnabled() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1).withFlagDetectorTimeouts(true)
+        let result = checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()]))
+        XCTAssertEqual(result.threats, [.fridaDetected])
+        XCTAssertEqual(result.evidence(for: .fridaDetected), ["detectorTimedOut"])
+    }
+
+    func testStalledDetectorCanBeIgnored() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1)
+            .withFlagDetectorTimeouts(true).withIgnoredChecks(["detectorTimedOut"])
+        XCTAssertTrue(checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()])).threats.isEmpty)
+    }
+
+    func testDopamineMarker_matchesOnlyDOPAPrefixOfSixteenBytes() {
+        let marker = Data("DOPA".utf8) + Data(repeating: 7, count: 12)
+        XCTAssertTrue(DopamineDetector.isDopamineUUID(marker))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(Data(repeating: 7, count: 16)))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(Data("DOPA".utf8)))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(nil))
+    }
+
+    func testDopamineEvidence_isEmptyOnAStockProcess() {
+        XCTAssertTrue(DopamineDetector.collectEvidence().isEmpty)
+    }
+
+    func testDopamineUUIDParser_readsUUIDFromSelfImageHeader() {
+        var info = Dl_info()
+        XCTAssertNotEqual(dladdr(FunctionAddress.of(DopamineDetector.collectEvidence as () -> [String]), &info), 0)
+        guard let base = info.dli_fbase else { return XCTFail() }
+        let header = base.assumingMemoryBound(to: mach_header_64.self).pointee
+        let uuid = DopamineDetector.uuid(inHeaderOfSize: MemoryLayout<mach_header_64>.size + Int(header.sizeofcmds), header: base)
+        XCTAssertEqual(uuid?.count, 16)
     }
 }

@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Hardware breakpoint and watchpoint detection: the debug registers of every thread are read on arm64 devices (Release builds only). New debugger evidence names: `hardwareBreakpoint`, `hardwareWatchpoint`.
 - `SensitiveMethod` and `withSensitiveMethods(_:)`: name Objective-C methods that must keep their original implementation (class, selector, instance or class method, optional `allowedImages`). A method whose implementation lives outside system images, the app binary and your allowed images, or in unresolvable memory, is reported as `sensitiveMethodHooked(...)` under the method-swizzling threat.
 - DSK's own integrity check covers about 30 entry points (before about 16), including the functions the monitor actually calls, the scoring and decision engines and the new signals, and now looks for an inline-hook trampoline (`ldr x16/x17, <literal>; br x16/x17`) at the start of each one on arm64 devices.
+- `flagDetectorTimeouts` / `withFlagDetectorTimeouts(_:)` (off by default): a detector that times out or is still running from the previous cycle is reported as its threat with `detectorTimedOut` evidence, so stalling a check can no longer hide a threat. It can be silenced with `ignoredChecks`.
+- Dopamine detection: the loaded dyld's `LC_UUID` starting with `DOPA` marks a Dopamine-patched dynamic linker, which stays visible when Dopamine's hide mode removes `/var/jb`. Reported as `dopamineDyldMarker` under the jailbreak threat.
+- `scripts/check-api.sh` and a CI step that fail on public API changes against `api/DeviceSecurityKit.api.json`.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed

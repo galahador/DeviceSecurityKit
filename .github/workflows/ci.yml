@@ -19,3 +19,5 @@ jobs:
         run: xcodebuild build -scheme DeviceSecurityKit -destination 'generic/platform=iOS Simulator'
       - name: Run tests
         run: xcodebuild test -scheme DeviceSecurityKit-Package -destination 'platform=iOS Simulator,name=iPhone 16'
+      - name: Check public API
+        run: ./scripts/check-api.sh

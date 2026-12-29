@@ -104,6 +104,7 @@ final class JailbreakDetector {
             || checkSuspiciousEnvironmentVars()
             || checkPrebootJailbreakPaths()
             || checkAntiDetectionToolLoadedImages()
+            || !DopamineDetector.collectEvidence().isEmpty
     }
     
     public static func getDetectionDetails(includeForkCheck: Bool = false) -> [String] {
@@ -115,6 +116,7 @@ final class JailbreakDetector {
         evidence.append(contentsOf: collectEnvVarEvidence())
         evidence.append(contentsOf: collectPrebootEnumerationEvidence())
         evidence.append(contentsOf: collectAntiDetectionToolEvidence())
+        evidence.append(contentsOf: DopamineDetector.collectEvidence())
         return evidence
     }
 

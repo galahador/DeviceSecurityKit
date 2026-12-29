@@ -1067,6 +1067,10 @@ Each listed method's implementation must live in a system image, your app binary
 
 On devices, DSK checks that its own detection, scoring and decision functions still resolve to its own image, that their first bytes have not changed since launch, that its code sections still match their launch checksums, and that none of them starts with an inline-hook trampoline. A failure reports `dskTampered`. This raises the cost of patching DSK. It does not stop an attacker who patches the integrity check itself or who hooks before DSK starts, so always pair it with server-side checks.
 
+### Stalled detectors
+
+Each detector has `detectorTimeout` seconds (default 5) to finish. By default a detector that times out reports nothing, and a threat that was already flagged stays flagged. With `withFlagDetectorTimeouts(true)`, a timeout is reported as that threat with `detectorTimedOut` evidence, so stalling a check cannot hide it. Expect false positives on very slow or heavily loaded devices; raise `detectorTimeout` or add `"detectorTimedOut"` to `ignoredChecks` if that happens.
+
 ### Debugger checks
 
 The debugger threat combines these checks, each reported by name in the evidence: `sysctl` (P_TRACED flag), `parentProcess`, `environment`, `timing`, `breakpoint` (software `brk` instructions in DSK's own check functions), `hardwareBreakpoint` and `hardwareWatchpoint` (enabled ARM debug registers on any thread, arm64 devices only), `exceptionPorts` (a new exception handler appeared) and `ptrace`.

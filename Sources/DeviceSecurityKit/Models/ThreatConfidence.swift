@@ -46,7 +46,7 @@ public enum ConfidenceEngine {
 
     private static let evidenceWeights: [SecurityThreat: [(prefix: String, weight: Double)]] = [
         .jailbreak: [
-            ("forkSucceeded", 0.95), ("sandboxEscapeWritable", 0.9), ("antiDetectionTool(", 0.8),
+            ("forkSucceeded", 0.95), ("dopamineDyldMarker", 0.95), ("sandboxEscapeWritable", 0.9), ("antiDetectionTool(", 0.8),
             ("symbolicLink(", 0.6), ("suspiciousPath(", 0.6), ("prebootPath(", 0.7),
             ("urlSchemeResponds(", 0.5), ("envVar(", 0.4)
         ],
