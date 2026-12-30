@@ -221,39 +221,6 @@ extension SecurityMonitor {
     }
 
     func mapToStatus(_ result: SecurityResult) -> SecurityStatus {
-        if result.isSecure { return .secure }
-
-        if result.isJailbroken              { return .jailbroken }
-        if result.isReverseEngineered       { return .reverseEngineered }
-        if result.isAppIntegrityCompromised { return .appIntegrityCompromised }
-        if result.isFunctionHooked          { return .hooked }
-        if result.isMethodSwizzled          { return .methodSwizzled }
-        if result.isFridaDetected           { return .fridaDetected }
-        if result.isAttestationFailed       { return .attestationFailed }
-        if result.isDSKTampered             { return .dskTampered }
-        if result.isDylibInjected           { return .dylibInjection }
-        if result.isRepackaged              { return .repackaged }
-        if result.isPinningBypassed         { return .pinningBypassed }
-        // High
-        if result.isDebuggerAttached        { return .debuggerAttached }
-        if result.isScreenRecorded          { return .screenRecording }
-        // Medium
-        if result.isEmulator                { return .emulator }
-        if result.isAutomationDetected      { return .automationDetected }
-        if result.isSecureEnclaveMissing    { return .missingSecureEnclave }
-        if result.isVPNDetected              { return .vpnDetected }
-        if result.isProxyDetected            { return .proxyDetected }
-        if result.isScreenshotTaken         { return .screenshotTaken }
-        if result.isClipboardExfiltration   { return .clipboardExfiltration }
-        if result.isExternalDisplayConnected { return .externalDisplayConnected }
-        if result.isThirdPartyKeyboardActive { return .thirdPartyKeyboardActive }
-        // Low
-        if result.isMDMDetected             { return .mdmDetected }
-        if result.isUntrustedInstall        { return .untrustedInstall }
-        if result.isClockRolledBack         { return .clockRollback }
-        if result.isLockdownMode            { return .lockdownMode }
-        if result.isDeviceChanged           { return .deviceChanged }
-
-        return .compromised
+        result.isSecure ? .secure : ThreatCatalog.status(for: result.threats)
     }
 }

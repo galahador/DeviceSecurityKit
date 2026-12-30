@@ -40,6 +40,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
+- Threat severity, persistence, default confidence, status priority and description now live in one `ThreatCatalog` table; `mapToStatus`, `SecurityThreat` and `ConfidenceEngine` read from it.
 - **Breaking:** the detector classes (`JailbreakDetector`, `DebuggerDetector`, `FridaDetector`, `HookDetector`, `EmulatorDetector`, `VPNProxyDetector`, `CertificatePinningDetector`, `ReverseEngineeringDetector`, `AppIntegrityDetector`, `SwizzlingDetector`, `DylibInjectionDetector`) and `SecurityLoggerManager` are now `internal` (`AttestationDetector`, `ClipboardMonitor`, `KeyboardExtensionMonitor` and `RepackagingDetector` stay public because they have documented helpers). Use `DSK` and `SecurityMonitor` instead.
 - The `fork()`-based jailbreak check is opt-in.
 - URL-scheme jailbreak checks use a single main-thread hop with a 1 second timeout instead of one `main.sync` per scheme.
