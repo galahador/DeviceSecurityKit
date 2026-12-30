@@ -1,0 +1,7 @@
+title: DeviceSecurityKit
+description: Lightweight iOS and visionOS security detection framework
+remote_theme: just-the-docs/just-the-docs@v0.10.0
+search_enabled: true
+aux_links:
+  GitHub:
+    - https://github.com/galahador/DeviceSecurityKit

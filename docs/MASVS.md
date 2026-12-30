@@ -1,3 +1,8 @@
+---
+title: MASVS mapping
+nav_order: 91
+---
+
 # OWASP MASVS mapping
 
 DSK helps with the resilience controls of the [OWASP MASVS](https://mas.owasp.org/MASVS/) (MASVS-RESILIENCE). It is a client-side detection library, so it supports a resilience programme; it does not certify compliance and cannot stop a determined attacker. Pair it with server-side checks and App Attest.

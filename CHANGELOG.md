@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Documentation site under `docs/` (GitHub Pages, just-the-docs theme); the README now keeps only the feature list and a short quick start.
 - Public `DSK.init(monitor:)` so apps and tests can create their own instance; `DSK.shared` remains.
 - `Detector` protocol and `SecurityMonitor(configuration:detectors:)` to inject or mock detectors.
 - `DeviceSecurityConfiguration` presets `staging`, `all` and `custom { }`.
