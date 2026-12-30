@@ -1,5 +1,5 @@
 //
-//  AppIntegrityDetector.swift
+//  DSKU09.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -8,9 +8,9 @@
 import Foundation
 import DSKStaticAnalysis
 
-final class AppIntegrityDetector {
+final class DSKU09 {
 
-    private static let logger = SecurityLogger.security(subsystem: "AppIntegrityDetector")
+    private static let logger = SecurityLogger.security(subsystem: "DSKU09")
 
     private static let analyzer: AppBundleAnalyzer? = try? AppBundleAnalyzer(bundlePath: Bundle.main.bundlePath)
 

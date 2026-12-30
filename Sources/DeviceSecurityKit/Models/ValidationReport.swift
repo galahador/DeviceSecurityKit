@@ -19,11 +19,9 @@ public struct DetectorValidation: Equatable, Sendable {
 public struct ValidationReport: Equatable, Sendable {
     public let detectors: [DetectorValidation]
 
-    public static let cleanDeviceBaseline: Set<SecurityThreat> = [
-        .jailbreak, .emulator, .reverseEngineering, .appIntegrity, .hooked, .pinningBypassed,
-        .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered, .repackaged,
-        .dylibInjection, .missingSecureEnclave
-    ]
+    public static let cleanDeviceBaseline: Set<SecurityThreat> = Set(
+        ThreatCatalog.all.filter(\.isCleanOnStockDevice).map(\.threat)
+    )
 
     public var firedThreats: [SecurityThreat] {
         detectors.filter(\.fired).map(\.threat)
@@ -31,7 +29,7 @@ public struct ValidationReport: Equatable, Sendable {
 
     public var firedChecks: [String] {
         detectors.filter(\.fired).flatMap { detector in
-            detector.evidence.map { "\(detector.threat.rawValue).\(SecurityMonitor.checkID($0))" }
+            detector.evidence.map { "\(detector.threat.rawValue).\(Evidence($0).check)" }
         }
     }
 

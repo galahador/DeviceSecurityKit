@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import CryptoKit
 
 // MARK: - Policy
 
@@ -45,32 +44,7 @@ public struct PrivacyPolicy: Hashable, Codable, Sendable {
     }
 
     internal static func redact(_ item: String) -> String {
-        let open = item.firstIndex(of: "(")
-        let colon = item.range(of: ": ")?.lowerBound
-        let equals = item.firstIndex(of: "=")
-        let earliest = [open, colon, equals].compactMap { $0 }.min()
-        guard let earliest else { return item }
-
-        if earliest == open, let close = item.lastIndex(of: ")"), earliest < close {
-            let inner = item[item.index(after: earliest)..<close]
-            return "\(item[..<earliest])(\(token(String(inner))))\(item[item.index(after: close)...])"
-        }
-        if earliest == colon {
-            let valueStart = item.index(earliest, offsetBy: 2)
-            return "\(item[..<valueStart])\(token(String(item[valueStart...])))"
-        }
-        if earliest == equals {
-            let valueStart = item.index(after: earliest)
-            return "\(item[..<valueStart])\(token(String(item[valueStart...])))"
-        }
-        return item
-    }
-
-    private static func token(_ value: String) -> String {
-        guard !value.isEmpty else { return "" }
-        guard !(value.hasPrefix("<h:") && value.hasSuffix(">")) else { return value }
-        let digest = SHA256.hash(data: Data(value.utf8))
-        return "<h:" + digest.prefix(4).map { String(format: "%02x", $0) }.joined() + ">"
+        Evidence(item).redacted().raw
     }
 }
 

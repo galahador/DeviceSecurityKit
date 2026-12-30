@@ -1,5 +1,5 @@
 //
-//  EmulatorDetector.swift
+//  DSKU07.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -9,11 +9,11 @@ import Foundation
 import Darwin
 import DeviceCheck
 
-final class EmulatorDetector {
+final class DSKU07 {
 
     private struct Constants {
         static let loggerSubsystem = "DeviceSecurityKit"
-        static let cacheQueueLabel = "com.devicesecuritykit.emulator.cache"
+        static let cacheQueueLabel = "0bbda0b7a2e4"
 
         static let methodCompilationTarget = "targetEnvironment(simulator)"
         static let methodSimulatorPaths = "simulatorPaths"
@@ -296,7 +296,7 @@ final class EmulatorDetector {
 
     private static func checkSystemProperties() -> Bool {
 
-        for envVar in EmulatorDetector.emulatorDetectorListOptions.suspiciousEnvVars {
+        for envVar in DSKU07.emulatorDetectorListOptions.suspiciousEnvVars {
             if getenv(envVar) != nil {
                 logger.debug(Constants.simulatorEnvVar(SecurityLogger.redact(envVar)))
                 return true

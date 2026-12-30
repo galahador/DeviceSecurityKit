@@ -15,14 +15,14 @@ final class AppIntegrityDetectorTests: XCTestCase {
     func testIsIntegrityCompromised_simulator() {
         #if targetEnvironment(simulator)
         // All checks return false in simulator
-        XCTAssertFalse(AppIntegrityDetector.isIntegrityCompromised())
+        XCTAssertFalse(DSKU09.isIntegrityCompromised())
         #endif
     }
 
     func testIsIntegrityCompromised_withTeamID_simulator() {
         #if targetEnvironment(simulator)
         XCTAssertFalse(
-            AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: "ABCDE12345"),
+            DSKU09.isIntegrityCompromised(expectedTeamID: "ABCDE12345"),
             "Simulator should not report integrity compromise"
         )
         #endif

@@ -10,33 +10,30 @@ import Foundation
 extension SecurityMonitor {
 
     // MARK: - Handlers
+
+    private func setHandler<H>(_ keyPath: WritableKeyPath<State, H?>, named name: String, _ handler: H) {
+        let replaced = state.withLock { s -> Bool in
+            defer { s[keyPath: keyPath] = handler }
+            return s[keyPath: keyPath] != nil
+        }
+        if replaced { Self.logReplacedHandler(name) }
+    }
+
     @discardableResult
     public func onStatusChange(_ handler: @escaping (SecurityStatus) -> Void) -> Self {
-        let replaced = state.withLock { s -> Bool in
-            defer { s.onStatusChange = handler }
-            return s.onStatusChange != nil
-        }
-        if replaced { Self.logReplacedHandler("onStatusChange") }
+        setHandler(\.onStatusChange, named: "onStatusChange", handler)
         return self
     }
 
     @discardableResult
     public func onThreatDetected(_ handler: @escaping (SecurityThreat) -> Void) -> Self {
-        let replaced = state.withLock { s -> Bool in
-            defer { s.onThreatDetected = handler }
-            return s.onThreatDetected != nil
-        }
-        if replaced { Self.logReplacedHandler("onThreatDetected") }
+        setHandler(\.onThreatDetected, named: "onThreatDetected", handler)
         return self
     }
 
     @discardableResult
     public func onThreatEvent(_ handler: @escaping (ThreatEvent) -> Void) -> Self {
-        let replaced = state.withLock { s -> Bool in
-            defer { s.onThreatEvent = handler }
-            return s.onThreatEvent != nil
-        }
-        if replaced { Self.logReplacedHandler("onThreatEvent") }
+        setHandler(\.onThreatEvent, named: "onThreatEvent", handler)
         return self
     }
 

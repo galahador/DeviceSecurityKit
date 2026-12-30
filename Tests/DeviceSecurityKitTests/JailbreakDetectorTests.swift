@@ -15,13 +15,13 @@ final class JailbreakDetectorTests: XCTestCase {
     func testIsJailbroken_simulator() {
         #if targetEnvironment(simulator)
         // Simulator has no jailbreak artifacts — should return false
-        XCTAssertFalse(JailbreakDetector.isJailbroken())
+        XCTAssertFalse(DSKU01.isJailbroken())
         #endif
     }
 
     func testGetDetectionDetails_simulator_isEmpty() {
         #if targetEnvironment(simulator)
-        let details = JailbreakDetector.getDetectionDetails()
+        let details = DSKU01.getDetectionDetails()
         XCTAssertTrue(details.isEmpty, "No jailbreak evidence expected on simulator")
         #endif
     }
@@ -94,7 +94,7 @@ final class JailbreakDetectorTests: XCTestCase {
 
     func testGetDetectionDetails_simulator_noAntiDetectionToolFalsePositives() {
         #if targetEnvironment(simulator)
-        let details = JailbreakDetector.getDetectionDetails()
+        let details = DSKU01.getDetectionDetails()
         XCTAssertFalse(details.contains { $0.hasPrefix("antiDetectionTool(") })
         #endif
     }

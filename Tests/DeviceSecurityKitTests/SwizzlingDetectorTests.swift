@@ -13,7 +13,7 @@ final class SwizzlingDetectorTests: XCTestCase {
     // MARK: - Detector
 
     func testIsSwizzled_cleanEnvironment_returnsFalse() {
-        XCTAssertFalse(SwizzlingDetector.isSwizzled())
+        XCTAssertFalse(DSKU05.isSwizzled())
     }
 
     func testNoThreat_whenCheckDisabled() {

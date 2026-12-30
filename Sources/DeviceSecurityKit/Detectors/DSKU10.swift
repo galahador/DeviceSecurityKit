@@ -1,5 +1,5 @@
 //
-//  VPNProxyDetector.swift
+//  DSKU10.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -10,9 +10,9 @@ import Darwin
 import CFNetwork
 import NetworkExtension
 
-final class VPNProxyDetector {
+final class DSKU10 {
 
-    private static let logger = SecurityLogger.security(subsystem: "VPNProxyDetector")
+    private static let logger = SecurityLogger.security(subsystem: "DSKU10")
     private static let o = StringObfuscator.shared
 
     // MARK: - Public

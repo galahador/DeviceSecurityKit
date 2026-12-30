@@ -14,13 +14,13 @@ final class DylibInjectionDetectorTests: XCTestCase {
 
     func testIsDylibInjected_simulator() {
         #if targetEnvironment(simulator)
-        XCTAssertFalse(DylibInjectionDetector.isDylibInjected(), "Simulator returns false by design")
+        XCTAssertFalse(DSKU04.isDylibInjected(), "Simulator returns false by design")
         #endif
     }
 
     func testCollectEvidence_simulator_isEmpty() {
         #if targetEnvironment(simulator)
-        let evidence = DylibInjectionDetector.collectEvidence()
+        let evidence = DSKU04.collectEvidence()
         XCTAssertTrue(evidence.isEmpty, "Simulator returns empty evidence by design")
         #endif
     }

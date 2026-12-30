@@ -47,22 +47,22 @@ extension SecurityMonitor {
     }
 
     static let logger = SecurityLogger.security(subsystem: "SecurityMonitor")
-    
+
     static let detectorQueue = DispatchQueue(
-        label: "com.devicesecuritykit.monitor.detectors",
+        label: "7bbcf2e2e98b",
         qos: .userInitiated,
         attributes: .concurrent
     )
-    
+
     static let persistenceQueue = DispatchQueue(
-        label: "com.devicesecuritykit.monitor.persistence",
+        label: "e41fe2356a72",
         qos: .utility
     )
-    
+
     func runDetector<T>(name: String,
-                                timeout: TimeInterval,
-                                diagnostics: inout [String: DetectorDiagnostic],
-                                _ body: @escaping () -> T) -> T? {
+                        timeout: TimeInterval,
+                        diagnostics: inout [String: DetectorDiagnostic],
+                        _ body: @escaping () -> T) -> T? {
         let start = Date()
         if Thread.isMainThread {
             let value = body()
@@ -93,12 +93,6 @@ extension SecurityMonitor {
         }
         return result
     }
-    
-    
-
-    static func checkID(_ evidence: String) -> String {
-        evidence.prefix { $0 != "(" }.description
-    }
 
     func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
         let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
@@ -116,7 +110,7 @@ extension SecurityMonitor {
                 continue
             }
             if let raw = outcome {
-                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Self.checkID($0)) }
+                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Evidence($0).check) }
                 guard !found.isEmpty else { continue }
                 threats.append(entry.threat)
                 evidence[entry.threat] = found
@@ -223,39 +217,6 @@ extension SecurityMonitor {
     }
 
     func mapToStatus(_ result: SecurityResult) -> SecurityStatus {
-        if result.isSecure { return .secure }
-        
-        if result.isJailbroken              { return .jailbroken }
-        if result.isReverseEngineered       { return .reverseEngineered }
-        if result.isAppIntegrityCompromised { return .appIntegrityCompromised }
-        if result.isFunctionHooked          { return .hooked }
-        if result.isMethodSwizzled          { return .methodSwizzled }
-        if result.isFridaDetected           { return .fridaDetected }
-        if result.isAttestationFailed       { return .attestationFailed }
-        if result.isDSKTampered             { return .dskTampered }
-        if result.isDylibInjected           { return .dylibInjection }
-        if result.isRepackaged              { return .repackaged }
-        if result.isPinningBypassed         { return .pinningBypassed }
-        // High
-        if result.isDebuggerAttached        { return .debuggerAttached }
-        if result.isScreenRecorded          { return .screenRecording }
-        // Medium
-        if result.isEmulator                { return .emulator }
-        if result.isAutomationDetected      { return .automationDetected }
-        if result.isSecureEnclaveMissing    { return .missingSecureEnclave }
-        if result.isVPNDetected              { return .vpnDetected }
-        if result.isProxyDetected            { return .proxyDetected }
-        if result.isScreenshotTaken         { return .screenshotTaken }
-        if result.isClipboardExfiltration   { return .clipboardExfiltration }
-        if result.isExternalDisplayConnected { return .externalDisplayConnected }
-        if result.isThirdPartyKeyboardActive { return .thirdPartyKeyboardActive }
-        // Low
-        if result.isMDMDetected             { return .mdmDetected }
-        if result.isUntrustedInstall        { return .untrustedInstall }
-        if result.isClockRolledBack         { return .clockRollback }
-        if result.isLockdownMode            { return .lockdownMode }
-        if result.isDeviceChanged           { return .deviceChanged }
-        
-        return .compromised
+        result.isSecure ? .secure : ThreatCatalog.status(for: result.threats)
     }
 }

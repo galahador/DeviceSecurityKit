@@ -94,14 +94,14 @@ final class VPNProxyDetectorTests: XCTestCase {
     // MARK: - Detector (smoke test)
 
     func testIsVPNOrProxyActive_returnsBoolean() {
-        let _ = VPNProxyDetector.isVPNOrProxyActive()
+        let _ = DSKU10.isVPNOrProxyActive()
     }
 
     func testIsVPNActive_returnsBoolean() {
-        let _ = VPNProxyDetector.isVPNActive()
+        let _ = DSKU10.isVPNActive()
     }
 
     func testIsProxyActive_returnsBoolean() {
-        let _ = VPNProxyDetector.isProxyActive()
+        let _ = DSKU10.isProxyActive()
     }
 }

@@ -51,44 +51,19 @@ public struct ThreatConfidence: Equatable, Sendable {
 
 public enum ConfidenceEngine {
 
-    private static let evidenceWeights: [SecurityThreat: [(prefix: String, weight: Double)]] = [
-        .jailbreak: [
-            ("forkSucceeded", 0.95), ("dopamineDyldMarker", 0.95), ("sandboxEscapeWritable", 0.9), ("antiDetectionTool(", 0.8),
-            ("symbolicLink(", 0.6), ("suspiciousPath(", 0.6), ("prebootPath(", 0.7),
-            ("urlSchemeResponds(", 0.5), ("envVar(", 0.4)
-        ],
-        .fridaDetected: [
-            ("fridaGadget", 0.95), ("fridaThread(", 0.9), ("fridaServerFilesystemArtifact(", 0.9), ("fridaSymbol(", 0.85),
-            ("loadedLibrary(", 0.8), ("openPort(", 0.4)
-        ],
-        .dylibInjection: [
-            ("unexpectedLoadCommand", 0.9), ("injectedImage", 0.8), ("envVar", 0.5), ("rwxRegion(", 0.6)
-        ]
-    ]
-
-    private static let defaultWeights: [SecurityThreat: Double] = [
-        .jailbreak: 0.6, .debugger: 0.7, .emulator: 0.5, .reverseEngineering: 0.85,
-        .appIntegrity: 0.9, .screenRecording: 0.95, .hooked: 0.6, .pinningBypassed: 0.8,
-        .vpnDetected: 0.95, .proxyDetected: 0.95, .methodSwizzling: 0.8, .fridaDetected: 0.6,
-        .attestationFailed: 0.95, .dskTampered: 0.9, .repackaged: 0.95, .screenshotTaken: 0.95,
-        .dylibInjection: 0.6, .mdmDetected: 0.95, .clipboardExfiltration: 0.5,
-        .externalDisplayConnected: 0.95, .thirdPartyKeyboardActive: 0.9,
-        .untrustedInstall: 0.7, .lockdownMode: 0.95, .clockRollback: 0.5,
-        .missingSecureEnclave: 0.9, .deviceChanged: 0.6, .automationDetected: 0.85
-    ]
-
     public static func score(for threat: SecurityThreat, evidence: [String]) -> Double {
         score(for: threat, evidence: evidence, policy: .standard)
     }
 
     public static func score(for threat: SecurityThreat, evidence: [String], policy: ConfidencePolicy) -> Double {
-        let fallback = clamp(policy.threatWeights[threat] ?? defaultWeights[threat] ?? 0.5)
+        let fallback = clamp(policy.threatWeights[threat] ?? ThreatCatalog.info(for: threat)?.confidence ?? 0.5)
         guard !evidence.isEmpty else { return fallback }
-        let rules = evidenceWeights[threat] ?? []
+        let rules = ThreatCatalog.info(for: threat)?.evidenceWeights ?? []
         let overrides = policy.evidenceWeights.sorted { $0.key.count > $1.key.count }
         let miss = evidence.reduce(1.0) { partial, item in
+            let check = Evidence(item).check
             let weight = overrides.first { item.hasPrefix($0.key) }?.value
-                ?? rules.first { item.hasPrefix($0.prefix) }?.weight
+                ?? rules.first { $0.check == check }?.weight
                 ?? fallback
             return partial * (1 - clamp(weight))
         }

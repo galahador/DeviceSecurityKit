@@ -70,8 +70,8 @@ internal enum KeychainLookup: Equatable {
 internal struct InstallIdentityStore {
 
     internal static let shared = InstallIdentityStore.keychain(
-        service: "com.devicesecuritykit.identity",
-        markerKey: "com.devicesecuritykit.identity.install-marker",
+        service: "ce021c6283a7",
+        markerKey: "3a28062c0165",
         defaults: .standard
     )
 
@@ -137,10 +137,10 @@ public final class DeviceIdentity: @unchecked Sendable {
     private convenience init() {
         self.init(
             store: .shared,
-            publicKey: { try DSKReportSigner.shared.publicKeyData() },
+            publicKey: { try DSKU12.shared.publicKeyData() },
             onRotate: {
                 AttestationKeyStore.shared.clear()
-                try? DSKReportSigner.shared.deleteKey()
+                try? DSKU12.shared.deleteKey()
             }
         )
     }
@@ -169,10 +169,10 @@ public final class DeviceIdentity: @unchecked Sendable {
     public func sign(_ result: SecurityResult, nonce: String = UUID().uuidString, privacy: PrivacyPolicy = .standard) throws -> SignedSecurityReport {
         let result = result.applying(privacy)
         guard privacy.includeDeviceIdentity else {
-            return try DSKReportSigner.shared.sign(result, nonce: nonce)
+            return try DSKU12.shared.sign(result, nonce: nonce)
         }
         let binding = try binding()
-        let report = try DSKReportSigner.shared.sign(result, nonce: nonce, identity: binding)
+        let report = try DSKU12.shared.sign(result, nonce: nonce, identity: binding)
         guard report.publicKey == binding.secureEnclavePublicKey else { throw DeviceIdentityError.bindingChanged }
         return report
     }

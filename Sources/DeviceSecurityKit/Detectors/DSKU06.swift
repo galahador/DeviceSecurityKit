@@ -1,5 +1,5 @@
 //
-//  HookDetector.swift
+//  DSKU06.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -9,10 +9,10 @@ import Foundation
 import Darwin
 import MachO
 
-final class HookDetector {
+final class DSKU06 {
 
     private struct Constants {
-        static let loggerSubsystem = "HookDetector"
+        static let loggerSubsystem = "DSKU06"
         static let unknownTarget = "unknown"
 
         static let couldNotResolveImage = "Hook check: could not resolve image for function — treating as suspicious"

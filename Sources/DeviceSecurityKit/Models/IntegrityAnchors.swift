@@ -33,7 +33,7 @@ public struct IntegrityAnchors: Equatable, Sendable {
     }
 
     private static func currentTeamID() -> String? {
-        let account = "com.devicesecuritykit.anchors.probe"
+        let account = "32ef0b138d43"
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: account,

@@ -1,5 +1,5 @@
 //
-//  CertificatePinningDetector.swift
+//  DSKU11.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -10,9 +10,9 @@ import Darwin
 import CFNetwork
 import MachO
 
-final class CertificatePinningDetector {
+final class DSKU11 {
 
-    private static let logger = SecurityLogger.security(subsystem: "CertificatePinningDetector")
+    private static let logger = SecurityLogger.security(subsystem: "DSKU11")
     private static let o = StringObfuscator.shared
 
     // MARK: - Public

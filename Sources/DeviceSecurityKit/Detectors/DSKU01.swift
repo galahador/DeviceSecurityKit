@@ -1,5 +1,5 @@
 //
-//  JailbreakDetector.swift
+//  DSKU01.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -10,10 +10,10 @@ import UIKit
 import Darwin
 import MachO
 
-final class JailbreakDetector {
+final class DSKU01 {
 
     private struct Constants {
-        static let loggerSubsystem = "JailbreakDetector"
+        static let loggerSubsystem = "DSKU01"
 
         static let dyldPrefix = "DYLD_"
         static let prebootMarker = "preboot"
@@ -55,19 +55,8 @@ final class JailbreakDetector {
                 URL(string: scheme).map { UIApplication.shared.canOpenURL($0) } ?? false
             }
         }
-        if Thread.isMainThread {
-            return probe()
-        }
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: [String]?
-        DispatchQueue.main.async {
-            result = probe()
-            semaphore.signal()
-        }
-        guard semaphore.wait(timeout: .now() + urlSchemeCheckTimeout) == .success else {
-            logger.warning(Constants.urlSchemeCheckTimedOut)
-            return nil
-        }
+        let result = onMainThread(timeout: urlSchemeCheckTimeout, fallback: nil) { probe() as [String]? }
+        if result == nil { logger.warning(Constants.urlSchemeCheckTimedOut) }
         return result
 #else
         return nil

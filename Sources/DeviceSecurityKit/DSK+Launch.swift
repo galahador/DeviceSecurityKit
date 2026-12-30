@@ -161,20 +161,20 @@ extension DSK {
         configure(configuration)
         riskContext(setup.riskContext)
 
-        if let value = setup.monitoringInterval { monitoringInterval(value) }
-        if let value = setup.minMonitoringInterval { minMonitoringInterval(value) }
-        if let value = setup.maxMonitoringInterval { maxMonitoringInterval(value) }
-        if let value = setup.threatCallbackThrottleInterval { threatCallbackThrottleInterval(value) }
-        if let value = setup.checkCoalescingWindow { checkCoalescingWindow(value) }
-        if let value = setup.threatHistoryMaxSize { threatHistoryMaxSize(value) }
-        if let provider = setup.screenRecordingProvider { screenRecordingProvider(provider) }
+        if let value = setup.monitoringInterval { monitor.monitoringInterval = value }
+        if let value = setup.minMonitoringInterval { monitor.minMonitoringInterval = value }
+        if let value = setup.maxMonitoringInterval { monitor.maxMonitoringInterval = value }
+        if let value = setup.threatCallbackThrottleInterval { monitor.threatCallbackThrottleInterval = value }
+        if let value = setup.checkCoalescingWindow { monitor.checkCoalescingWindow = value }
+        if let value = setup.threatHistoryMaxSize { monitor.threatHistoryMaxSize = value }
+        if let provider = setup.screenRecordingProvider { monitor.screenRecordingProvider = provider }
 
-        if let handler = setup.onStatusChange { onStatusChange(handler) }
-        if let handler = setup.onThreatDetected { onThreatDetected(handler) }
-        if let handler = setup.onThreatEvent { onThreatEvent(handler) }
-        setup.countermeasures.forEach { addCountermeasure($0) }
+        if let handler = setup.onStatusChange { monitor.onStatusChange(handler) }
+        if let handler = setup.onThreatDetected { monitor.onThreatDetected(handler) }
+        if let handler = setup.onThreatEvent { monitor.onThreatEvent(handler) }
+        setup.countermeasures.forEach { monitor.addCountermeasure($0) }
         retainSinks(setup.eventSinks)
-        setup.eventSinks.forEach { addEventSink($0) }
+        setup.eventSinks.forEach { monitor.addEventSink($0) }
 
         if let updates = setup.signatureUpdates { startSignatureUpdates(updates) }
         if let identifier = setup.backgroundTaskIdentifier { startBackgroundChecks(identifier) }

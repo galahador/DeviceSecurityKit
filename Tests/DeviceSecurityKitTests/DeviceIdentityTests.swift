@@ -108,10 +108,10 @@ final class DeviceIdentityTests: XCTestCase {
     }
 
     func testSignedReport_embedsConsistentIdentity() throws {
-        let signer = try? DSKReportSigner.shared.publicKeyData()
+        let signer = try? DSKU12.shared.publicKeyData()
         try XCTSkipIf(signer == nil, "Keychain unavailable in this test environment (missing entitlement)")
         let identity = DeviceIdentity(store: store,
-                                      publicKey: { try DSKReportSigner.shared.publicKeyData() },
+                                      publicKey: { try DSKU12.shared.publicKeyData() },
                                       onRotate: {})
         let report = try identity.sign(.secure, nonce: "n1")
         XCTAssertTrue(report.isIdentityConsistent())
@@ -120,8 +120,8 @@ final class DeviceIdentityTests: XCTestCase {
     }
 
     func testUnboundReport_isNotIdentityConsistent() throws {
-        try XCTSkipIf((try? DSKReportSigner.shared.publicKeyData()) == nil, "Keychain unavailable in this test environment (missing entitlement)")
-        let report = try DSKReportSigner.shared.sign(.secure, nonce: "n2")
+        try XCTSkipIf((try? DSKU12.shared.publicKeyData()) == nil, "Keychain unavailable in this test environment (missing entitlement)")
+        let report = try DSKU12.shared.sign(.secure, nonce: "n2")
         XCTAssertNil(try report.identity())
         XCTAssertFalse(report.isIdentityConsistent())
     }
@@ -178,10 +178,10 @@ final class DeviceIdentityTests: XCTestCase {
     }
 
     func testNewSignals_areOffByDefaultAndOnInAll() {
-        XCTAssertFalse(DeviceSecurityConfiguration.default.deviceChangeDetectionEnabled)
-        XCTAssertFalse(DeviceSecurityConfiguration.default.secureEnclaveCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.deviceChangeDetectionEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.secureEnclaveCheckEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.deviceChanged))
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.missingSecureEnclave))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.deviceChanged))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.missingSecureEnclave))
         XCTAssertEqual(SecurityThreat.missingSecureEnclave.severity, .medium)
         XCTAssertEqual(SecurityThreat.deviceChanged.severity, .low)
     }

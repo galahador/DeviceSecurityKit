@@ -53,10 +53,10 @@ final class SignalsTests: XCTestCase {
     }
 
     func testBundleIdentifierMismatch() {
-        XCTAssertFalse(AppIntegrityDetector.bundleIdentifierMismatch(expected: nil, actual: "a.b"))
-        XCTAssertFalse(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: "a.b"))
-        XCTAssertTrue(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: "a.c"))
-        XCTAssertTrue(AppIntegrityDetector.bundleIdentifierMismatch(expected: "a.b", actual: nil))
+        XCTAssertFalse(DSKU09.bundleIdentifierMismatch(expected: nil, actual: "a.b"))
+        XCTAssertFalse(DSKU09.bundleIdentifierMismatch(expected: "a.b", actual: "a.b"))
+        XCTAssertTrue(DSKU09.bundleIdentifierMismatch(expected: "a.b", actual: "a.c"))
+        XCTAssertTrue(DSKU09.bundleIdentifierMismatch(expected: "a.b", actual: nil))
     }
 
     func testMonitorReportsBundleIdentifierMismatchUnderAppIntegrity() {
@@ -105,9 +105,9 @@ final class SignalsTests: XCTestCase {
     }
 
     func testMissingSchemesWarning_whenNothingDeclared() {
-        XCTAssertNotNil(JailbreakDetector.missingQueriedSchemesWarning(declared: nil))
-        XCTAssertNotNil(JailbreakDetector.missingQueriedSchemesWarning(declared: ["other"]))
-        XCTAssertNil(JailbreakDetector.missingQueriedSchemesWarning(declared: ["cydia"]))
+        XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: nil))
+        XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: ["other"]))
+        XCTAssertNil(DSKU01.missingQueriedSchemesWarning(declared: ["cydia"]))
     }
 
     func testIntegrityAnchors_teamIDComesFromAccessGroupPrefix() {
@@ -155,10 +155,10 @@ final class SignalsTests: XCTestCase {
     }
 
     func testAllPresetEnablesNewSignals() {
-        XCTAssertTrue(DeviceSecurityConfiguration.all.installSourceCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.lockdownModeDetectionEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.clockRollbackDetectionEnabled)
-        XCTAssertFalse(DeviceSecurityConfiguration.default.installSourceCheckEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.untrustedInstall))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.lockdownMode))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.clockRollback))
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.untrustedInstall))
     }
 }
 
@@ -171,9 +171,9 @@ final class SymlinkTests: XCTestCase {
         let link = dir.appendingPathComponent("link")
         try Data().write(to: file)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        XCTAssertTrue(JailbreakDetector.isSymbolicLink(link.path))
-        XCTAssertFalse(JailbreakDetector.isSymbolicLink(file.path))
-        XCTAssertFalse(JailbreakDetector.isSymbolicLink(dir.appendingPathComponent("missing").path))
+        XCTAssertTrue(DSKU01.isSymbolicLink(link.path))
+        XCTAssertFalse(DSKU01.isSymbolicLink(file.path))
+        XCTAssertFalse(DSKU01.isSymbolicLink(dir.appendingPathComponent("missing").path))
     }
 }
 
@@ -215,19 +215,19 @@ final class ConfirmedTriggerTests: XCTestCase {
 
 final class FridaThreadTests: XCTestCase {
     func testFridaThreadNames() {
-        XCTAssertTrue(FridaDetector.isFridaThreadName("gum-js-loop"))
-        XCTAssertTrue(FridaDetector.isFridaThreadName("pool-frida"))
-        XCTAssertFalse(FridaDetector.isFridaThreadName("com.apple.main-thread"))
-        XCTAssertFalse(FridaDetector.isFridaThreadName("gmain"))
-        XCTAssertFalse(FridaDetector.isFridaThreadName(""))
+        XCTAssertTrue(DSKU02.isFridaThreadName("gum-js-loop"))
+        XCTAssertTrue(DSKU02.isFridaThreadName("pool-frida"))
+        XCTAssertFalse(DSKU02.isFridaThreadName("com.apple.main-thread"))
+        XCTAssertFalse(DSKU02.isFridaThreadName("gmain"))
+        XCTAssertFalse(DSKU02.isFridaThreadName(""))
     }
 
     func testThreadEvidence_cleanProcessHasNone() {
-        XCTAssertTrue(FridaDetector.fridaThreadEvidence().isEmpty)
+        XCTAssertTrue(DSKU02.fridaThreadEvidence().isEmpty)
     }
 
     func testForceFlatNamespace_notSetInTests() {
-        XCTAssertFalse(DylibInjectionDetector.forceFlatNamespaceSet())
+        XCTAssertFalse(DSKU04.forceFlatNamespaceSet())
     }
 }
 
@@ -455,9 +455,9 @@ final class AutomationAndRWXTests: XCTestCase {
     }
 
     func testNewChecksAreOptInAndOnInAll() {
-        XCTAssertFalse(DeviceSecurityConfiguration.default.automationDetectionEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.automationDetected))
         XCTAssertFalse(DeviceSecurityConfiguration.default.rwxMemoryCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.automationDetectionEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.automationDetected))
         XCTAssertTrue(DeviceSecurityConfiguration.all.rwxMemoryCheckEnabled)
         XCTAssertEqual(SecurityThreat.automationDetected.severity, .medium)
     }
@@ -529,9 +529,9 @@ final class MemoryGrowthTests: XCTestCase {
 
 final class ReverseEngineeringScanTests: XCTestCase {
     func testLibraryScanMatchesCaseInsensitiveSubstringsOfLowercasedNames() {
-        XCTAssertTrue(ReverseEngineeringDetector.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libcycript.dylib"]))
-        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libobjc.a.dylib"]))
-        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded([], in: ["x"]))
-        XCTAssertFalse(ReverseEngineeringDetector.isAnyLibraryLoaded(["x"], in: []))
+        XCTAssertTrue(DSKU08.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libcycript.dylib"]))
+        XCTAssertFalse(DSKU08.isAnyLibraryLoaded(["cycript"], in: ["/usr/lib/libobjc.a.dylib"]))
+        XCTAssertFalse(DSKU08.isAnyLibraryLoaded([], in: ["x"]))
+        XCTAssertFalse(DSKU08.isAnyLibraryLoaded(["x"], in: []))
     }
 }
