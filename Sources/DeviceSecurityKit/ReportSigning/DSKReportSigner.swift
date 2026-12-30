@@ -45,30 +45,43 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
     }
     
     public func deleteKey() throws {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount
-        ]
         try keyQueue.sync {
-            let status = SecItemDelete(query as CFDictionary)
+            let status = SecItemDelete(identityQuery as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {
                 throw DSKSigningError.keychainError(status)
             }
         }
     }
-    
+
     // MARK: - Private
+
+    private var identityQuery: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: keychainService, kSecAttrAccount: keychainAccount]
+    }
+
     private func migrateAccessibility() {
         guard !accessibilityMigrated else { return }
         accessibilityMigrated = true
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount
-        ]
-        let attributes: [CFString: Any] = [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        SecItemUpdate(identityQuery as CFDictionary, [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
+    }
+
+    private func readStoredKey() throws -> Data? {
+        var query = identityQuery
+        query[kSecReturnData] = true
+        query[kSecMatchLimit] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data else { throw DSKSigningError.keychainError(status) }
+        return data
+    }
+
+    private func storeKey(_ data: Data) throws {
+        var attributes = identityQuery
+        attributes[kSecValueData] = data
+        attributes[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess || status == errSecDuplicateItem else { throw DSKSigningError.keychainError(status) }
     }
 
     private func signAndExportPublicKey(_ data: Data) throws -> (signature: Data, publicKey: Data) {
@@ -79,105 +92,38 @@ public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
 #endif
         return (try key.signature(for: data).derRepresentation, key.publicKey.x963Representation)
     }
-    
+
     // MARK: - Secure Enclave (on-device)
 #if !targetEnvironment(simulator)
     private func secureEnclaveKey() throws -> SecureEnclave.P256.Signing.PrivateKey {
         try keyQueue.sync {
-            if let existing = try loadSecureEnclaveKey() { return existing }
-            return try generateSecureEnclaveKey()
-        }
-    }
-    
-    private func loadSecureEnclaveKey() throws -> SecureEnclave.P256.Signing.PrivateKey? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else {
-            if status == errSecItemNotFound { return nil }
-            throw DSKSigningError.keychainError(status)
-        }
-        do {
-            let key = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
-            migrateAccessibility()
+            if let data = try readStoredKey() {
+                if let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data) {
+                    migrateAccessibility()
+                    return key
+                }
+                SecItemDelete(identityQuery as CFDictionary)
+            }
+            let key = try SecureEnclave.P256.Signing.PrivateKey()
+            try storeKey(key.dataRepresentation)
             return key
-        } catch {
-            // SE key was deleted externally (e.g. Keychain purge) — remove the stale
-            let deleteQuery: [CFString: Any] = [
-                kSecClass: kSecClassGenericPassword,
-                kSecAttrService: keychainService,
-                kSecAttrAccount: keychainAccount
-            ]
-            SecItemDelete(deleteQuery as CFDictionary)
-            return nil
         }
-    }
-    
-    private func generateSecureEnclaveKey() throws -> SecureEnclave.P256.Signing.PrivateKey {
-        let key = try SecureEnclave.P256.Signing.PrivateKey()
-        let attrs: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount,
-            kSecValueData: key.dataRepresentation,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
-        let status = SecItemAdd(attrs as CFDictionary, nil)
-        guard status == errSecSuccess || status == errSecDuplicateItem else {
-            throw DSKSigningError.keychainError(status)
-        }
-        return key
     }
 #endif
-    
+
     // MARK: - Software key (simulator)
 #if targetEnvironment(simulator)
     private func softwareKey() throws -> P256.Signing.PrivateKey {
         try keyQueue.sync {
-            if let existing = try loadSoftwareKey() { return existing }
-            return try generateSoftwareKey()
+            if let data = try readStoredKey() {
+                let key = try P256.Signing.PrivateKey(rawRepresentation: data)
+                migrateAccessibility()
+                return key
+            }
+            let key = P256.Signing.PrivateKey()
+            try storeKey(key.rawRepresentation)
+            return key
         }
-    }
-    
-    private func loadSoftwareKey() throws -> P256.Signing.PrivateKey? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else {
-            if status == errSecItemNotFound { return nil }
-            throw DSKSigningError.keychainError(status)
-        }
-        let key = try P256.Signing.PrivateKey(rawRepresentation: data)
-        migrateAccessibility()
-        return key
-    }
-    
-    private func generateSoftwareKey() throws -> P256.Signing.PrivateKey {
-        let key = P256.Signing.PrivateKey()
-        let attrs: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: keychainService,
-            kSecAttrAccount: keychainAccount,
-            kSecValueData: key.rawRepresentation,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
-        let status = SecItemAdd(attrs as CFDictionary, nil)
-        guard status == errSecSuccess || status == errSecDuplicateItem else {
-            throw DSKSigningError.keychainError(status)
-        }
-        return key
     }
 #endif
 }

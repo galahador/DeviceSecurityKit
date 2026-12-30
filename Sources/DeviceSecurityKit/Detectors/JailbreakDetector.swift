@@ -55,19 +55,8 @@ final class JailbreakDetector {
                 URL(string: scheme).map { UIApplication.shared.canOpenURL($0) } ?? false
             }
         }
-        if Thread.isMainThread {
-            return probe()
-        }
-        let semaphore = DispatchSemaphore(value: 0)
-        var result: [String]?
-        DispatchQueue.main.async {
-            result = probe()
-            semaphore.signal()
-        }
-        guard semaphore.wait(timeout: .now() + urlSchemeCheckTimeout) == .success else {
-            logger.warning(Constants.urlSchemeCheckTimedOut)
-            return nil
-        }
+        let result = onMainThread(timeout: urlSchemeCheckTimeout, fallback: nil) { probe() as [String]? }
+        if result == nil { logger.warning(Constants.urlSchemeCheckTimedOut) }
         return result
 #else
         return nil

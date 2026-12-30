@@ -16,29 +16,29 @@ public final class AttestationDetector {
 
     // MARK: - State
 
-    private static let stateQueue = DispatchQueue(
-        label: "com.devicesecuritykit.attestation.state",
-        attributes: .concurrent
-    )
+    private struct State {
+        var hasAttempted = false
+        var hasFailed = false
+        var persistenceEnabled = false
+    }
+
+    private static let state = LockedState(State())
     private static let persistenceQueue = DispatchQueue(
         label: "com.devicesecuritykit.attestation.persistence"
     )
-    private static var _hasAttempted = false
-    private static var _hasFailed    = false
-    private static var _persistenceEnabled = false
 
     public static var persistenceEnabled: Bool {
-        get { stateQueue.sync { _persistenceEnabled } }
+        get { state.withLock { $0.persistenceEnabled } }
         set {
-            let shouldLoad = stateQueue.sync(flags: .barrier) { () -> Bool in
-                let wasEnabled = _persistenceEnabled
-                _persistenceEnabled = newValue
-                return newValue && !wasEnabled && !_hasAttempted
+            let shouldLoad = state.withLock { s -> Bool in
+                let wasEnabled = s.persistenceEnabled
+                s.persistenceEnabled = newValue
+                return newValue && !wasEnabled && !s.hasAttempted
             }
             guard shouldLoad, let persisted = AttestationStateStore.shared.load() else { return }
-            stateQueue.sync(flags: .barrier) {
-                _hasAttempted = persisted.hasAttempted
-                _hasFailed    = persisted.hasFailed
+            state.withLock {
+                $0.hasAttempted = persisted.hasAttempted
+                $0.hasFailed = persisted.hasFailed
             }
         }
     }
@@ -48,14 +48,14 @@ public final class AttestationDetector {
     public static func isAttestationFailed() -> Bool {
 #if os(iOS)
         guard DCAppAttestService.shared.isSupported else { return false }
-        return stateQueue.sync { _hasAttempted && _hasFailed }
+        return state.withLock { $0.hasAttempted && $0.hasFailed }
 #else
         return false
 #endif
     }
 
     public static var hasAttempted: Bool {
-        stateQueue.sync { _hasAttempted }
+        state.withLock { $0.hasAttempted }
     }
 
     // MARK: - Public – async attestation
@@ -176,10 +176,10 @@ public final class AttestationDetector {
     }
 
     public static func reset() {
-        let persist = stateQueue.sync(flags: .barrier) { () -> Bool in
-            _hasAttempted = false
-            _hasFailed    = false
-            return _persistenceEnabled
+        let persist = state.withLock { s -> Bool in
+            s.hasAttempted = false
+            s.hasFailed = false
+            return s.persistenceEnabled
         }
         if persist {
             persistenceQueue.async {
@@ -232,10 +232,10 @@ public final class AttestationDetector {
     }
 
     private static func updateState(attempted: Bool, failed: Bool) {
-        let persist = stateQueue.sync(flags: .barrier) { () -> Bool in
-            _hasAttempted = attempted
-            _hasFailed    = failed
-            return _persistenceEnabled
+        let persist = state.withLock { s -> Bool in
+            s.hasAttempted = attempted
+            s.hasFailed = failed
+            return s.persistenceEnabled
         }
         if persist {
             persistenceQueue.async {

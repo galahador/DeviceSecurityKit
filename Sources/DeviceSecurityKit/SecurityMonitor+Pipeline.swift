@@ -47,22 +47,22 @@ extension SecurityMonitor {
     }
 
     static let logger = SecurityLogger.security(subsystem: "SecurityMonitor")
-    
+
     static let detectorQueue = DispatchQueue(
         label: "com.devicesecuritykit.monitor.detectors",
         qos: .userInitiated,
         attributes: .concurrent
     )
-    
+
     static let persistenceQueue = DispatchQueue(
         label: "com.devicesecuritykit.monitor.persistence",
         qos: .utility
     )
-    
+
     func runDetector<T>(name: String,
-                                timeout: TimeInterval,
-                                diagnostics: inout [String: DetectorDiagnostic],
-                                _ body: @escaping () -> T) -> T? {
+                        timeout: TimeInterval,
+                        diagnostics: inout [String: DetectorDiagnostic],
+                        _ body: @escaping () -> T) -> T? {
         let start = Date()
         if Thread.isMainThread {
             let value = body()
@@ -93,8 +93,6 @@ extension SecurityMonitor {
         }
         return result
     }
-    
-    
 
     static func checkID(_ evidence: String) -> String {
         evidence.prefix { $0 != "(" }.description
@@ -224,7 +222,7 @@ extension SecurityMonitor {
 
     func mapToStatus(_ result: SecurityResult) -> SecurityStatus {
         if result.isSecure { return .secure }
-        
+
         if result.isJailbroken              { return .jailbroken }
         if result.isReverseEngineered       { return .reverseEngineered }
         if result.isAppIntegrityCompromised { return .appIntegrityCompromised }
@@ -255,7 +253,7 @@ extension SecurityMonitor {
         if result.isClockRolledBack         { return .clockRollback }
         if result.isLockdownMode            { return .lockdownMode }
         if result.isDeviceChanged           { return .deviceChanged }
-        
+
         return .compromised
     }
 }

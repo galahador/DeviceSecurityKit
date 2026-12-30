@@ -21,8 +21,11 @@ final class DSKLaunchTests: XCTestCase {
     override func tearDown() {
         DSK.shared.stop()
         DSK.shared.configure(.default)
-        DSK.shared.monitoringInterval(60).minMonitoringInterval(5).maxMonitoringInterval(300)
-        DSK.shared.threatCallbackThrottleInterval(300).checkCoalescingWindow(0.5)
+        DSK.shared.monitor.monitoringInterval = 60
+        DSK.shared.monitor.minMonitoringInterval = 5
+        DSK.shared.monitor.maxMonitoringInterval = 300
+        DSK.shared.monitor.threatCallbackThrottleInterval = 300
+        DSK.shared.monitor.checkCoalescingWindow = 0.5
         DSK.shared.riskContext(.standard)
         DSK.shared.clearThreatHistory()
         super.tearDown()
