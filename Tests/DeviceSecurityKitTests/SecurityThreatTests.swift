@@ -18,7 +18,7 @@ final class SecurityThreatTests: XCTestCase {
         XCTAssertEqual(SecurityThreat.debugger.severity, .high)
         XCTAssertEqual(SecurityThreat.screenRecording.severity, .high)
         XCTAssertEqual(SecurityThreat.emulator.severity, .medium)
-        XCTAssertEqual(SecurityThreat(rawValue: "noThreat")?.severity, .normal)
+        XCTAssertEqual(SecurityThreat(rawValue: "noThreat").severity, .normal)
     }
 
     func testSeverityComparison() {
@@ -42,7 +42,7 @@ final class SecurityThreatTests: XCTestCase {
     }
 
     func testAllCasesCount() {
-        var expectedThreats: Set<SecurityThreat> = [
+        let expectedThreats: Set<SecurityThreat> = [
             .jailbreak, .debugger, .emulator, .reverseEngineering, .appIntegrity,
             .screenRecording, .hooked, .pinningBypassed, .vpnDetected, .proxyDetected,
             .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered,
@@ -51,10 +51,44 @@ final class SecurityThreatTests: XCTestCase {
             .untrustedInstall, .lockdownMode, .clockRollback,
             .missingSecureEnclave, .deviceChanged, .automationDetected
         ]
-        if let legacy = SecurityThreat(rawValue: "noThreat") {
-            expectedThreats.insert(legacy)
+        XCTAssertEqual(Set(SecurityThreat.allCases), expectedThreats.union([SecurityThreat(rawValue: "noThreat")]))
+    }
+
+    // MARK: - Open Identifiers
+
+    func testCodable_usesTheRawString() throws {
+        let data = try JSONEncoder().encode([SecurityThreat.jailbreak])
+        XCTAssertEqual(String(data: data, encoding: .utf8), "[\"jailbreak\"]")
+        XCTAssertEqual(try JSONDecoder().decode([SecurityThreat].self, from: data), [.jailbreak])
+    }
+
+    func testResultEncoding_keepsTheArrayShapedDictionary() throws {
+        let result = SecurityResult(threats: [.jailbreak], evidence: [.jailbreak: ["x"]])
+        let json = String(data: try JSONEncoder().encode(result), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"evidence\":[\"jailbreak\",[\"x\"]]") == true, json ?? "")
+    }
+
+    func testUnknownIdentifier_decodesWithSafeDefaults() throws {
+        let threat = try JSONDecoder().decode(SecurityThreat.self, from: Data("\"futureSignal\"".utf8))
+        XCTAssertEqual(threat.rawValue, "futureSignal")
+        XCTAssertEqual(threat.severity, .normal)
+        XCTAssertFalse(threat.isPersistent)
+    }
+
+    func testCustomThreat_getsSeverityAndStatus() {
+        let threat = SecurityThreat.custom("test.customSignal", severity: .high, description: "Custom signal")
+        XCTAssertEqual(threat.severity, .high)
+        XCTAssertEqual(threat.description, "Custom signal")
+        XCTAssertEqual(ThreatCatalog.status(for: [threat]), .compromised)
+        XCTAssertEqual(SecurityThreat.custom("jailbreak", severity: .low, description: "x").severity, .critical)
+    }
+
+    func testStatusDescriptions_coverEveryStatus() {
+        XCTAssertEqual(SecurityStatus.secure.description, String(localized: "Device is secure", bundle: .module))
+        XCTAssertFalse(SecurityStatus.compromised.description.isEmpty)
+        for info in ThreatCatalog.all {
+            XCTAssertNotEqual(info.status.description, info.status.id)
         }
-        XCTAssertEqual(Set(SecurityThreat.allCases), expectedThreats)
     }
 
     // MARK: - Risk Score

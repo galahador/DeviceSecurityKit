@@ -30,8 +30,8 @@ CI runs the same commands on every pull request, and they must pass. On pull req
 
 ## Adding a signal
 
-1. Add the case to `SecurityThreat` and `SecurityStatus` (and its status text in `SecurityStatus.description`).
-2. Add one row to `ThreatCatalog.all` in `Models/ThreatCatalog.swift`: status, severity, persistence, default confidence, description and optional evidence weights. Row order is the status priority.
+1. Add a `static let` to `SecurityThreat` and one to `SecurityStatus`.
+2. Add one row to `ThreatCatalog.all` in `Models/ThreatCatalog.swift`: status, severity, persistence, default confidence, threat and status descriptions and optional evidence weights. Row order is the status priority.
 3. Add the detector and one `DetectorEntry` in `SecurityMonitor+Detectors.swift`, plus its config toggle.
 4. Add the strings to `Resources/Localizable.xcstrings`.
 

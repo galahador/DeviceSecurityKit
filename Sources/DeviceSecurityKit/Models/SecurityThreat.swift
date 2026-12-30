@@ -7,44 +7,59 @@
 
 import Foundation
 
-public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
-    case jailbreak
-    case debugger
-    case emulator
-    case reverseEngineering
-    case appIntegrity
-    case screenRecording
-    case hooked
-    case pinningBypassed
-    case vpnDetected
-    case proxyDetected
-    case methodSwizzling
-    case fridaDetected
-    case attestationFailed
-    case dskTampered
-    case repackaged
-    case screenshotTaken
-    case dylibInjection
-    case mdmDetected
-    case clipboardExfiltration
-    case externalDisplayConnected
-    case thirdPartyKeyboardActive
-    case untrustedInstall
-    case lockdownMode
-    case clockRollback
-    case missingSecureEnclave
-    case deviceChanged
-    case automationDetected
+public struct SecurityThreat: RawRepresentable, CaseIterable, Codable, Hashable, Sendable, CustomStringConvertible {
+
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let jailbreak = SecurityThreat(rawValue: "jailbreak")
+    public static let reverseEngineering = SecurityThreat(rawValue: "reverseEngineering")
+    public static let appIntegrity = SecurityThreat(rawValue: "appIntegrity")
+    public static let hooked = SecurityThreat(rawValue: "hooked")
+    public static let methodSwizzling = SecurityThreat(rawValue: "methodSwizzling")
+    public static let fridaDetected = SecurityThreat(rawValue: "fridaDetected")
+    public static let attestationFailed = SecurityThreat(rawValue: "attestationFailed")
+    public static let dskTampered = SecurityThreat(rawValue: "dskTampered")
+    public static let dylibInjection = SecurityThreat(rawValue: "dylibInjection")
+    public static let repackaged = SecurityThreat(rawValue: "repackaged")
+    public static let pinningBypassed = SecurityThreat(rawValue: "pinningBypassed")
+    public static let debugger = SecurityThreat(rawValue: "debugger")
+    public static let screenRecording = SecurityThreat(rawValue: "screenRecording")
+    public static let emulator = SecurityThreat(rawValue: "emulator")
+    public static let automationDetected = SecurityThreat(rawValue: "automationDetected")
+    public static let missingSecureEnclave = SecurityThreat(rawValue: "missingSecureEnclave")
+    public static let vpnDetected = SecurityThreat(rawValue: "vpnDetected")
+    public static let proxyDetected = SecurityThreat(rawValue: "proxyDetected")
+    public static let screenshotTaken = SecurityThreat(rawValue: "screenshotTaken")
+    public static let clipboardExfiltration = SecurityThreat(rawValue: "clipboardExfiltration")
+    public static let externalDisplayConnected = SecurityThreat(rawValue: "externalDisplayConnected")
+    public static let thirdPartyKeyboardActive = SecurityThreat(rawValue: "thirdPartyKeyboardActive")
+    public static let mdmDetected = SecurityThreat(rawValue: "mdmDetected")
+    public static let untrustedInstall = SecurityThreat(rawValue: "untrustedInstall")
+    public static let clockRollback = SecurityThreat(rawValue: "clockRollback")
+    public static let lockdownMode = SecurityThreat(rawValue: "lockdownMode")
+    public static let deviceChanged = SecurityThreat(rawValue: "deviceChanged")
 
     @available(*, deprecated, message: "Use an empty threats array instead of .noThreat")
-    case noThreat
+    public static let noThreat = SecurityThreat(rawValue: "noThreat")
 
     public static var allCases: [SecurityThreat] {
-        var cases = ThreatCatalog.all.map(\.threat)
-        if let legacy = SecurityThreat(rawValue: "noThreat") {
-            cases.append(legacy)
-        }
-        return cases
+        ThreatCatalog.all.map(\.threat) + [SecurityThreat(rawValue: "noThreat")]
+    }
+
+    public static func custom(_ id: String,
+                              severity: ThreatSeverity,
+                              isPersistent: Bool = false,
+                              description: String) -> SecurityThreat {
+        let threat = SecurityThreat(rawValue: id)
+        ThreatCatalog.register(ThreatInfo(
+            threat, status: .compromised, severity: severity, persistent: isPersistent, confidence: 0.5,
+            description: { description }, statusDescription: { description }
+        ))
+        return threat
     }
 
     public var description: String {

@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- `SecurityThreat.custom(_:severity:isPersistent:description:)` registers an app-defined threat for use with injected detectors.
 - Documentation site under `docs/` (GitHub Pages, just-the-docs theme); the README now keeps only the feature list and a short quick start.
 - Public `DSK.init(monitor:)` so apps and tests can create their own instance; `DSK.shared` remains.
 - `Detector` protocol and `SecurityMonitor(configuration:detectors:)` to inject or mock detectors.
@@ -40,6 +41,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
+- **Breaking:** `SecurityThreat` and `SecurityStatus` are now structs with static constants instead of enums, so new signals no longer break exhaustive `switch` statements. `SecurityThreat(rawValue:)` is non-failable, unknown identifiers decode with severity `.normal`, and `SecurityStatus` exposes an `id` string. Switch over them with a `default` case. The JSON shape of reports and history is unchanged.
 - Threat severity, persistence, default confidence, status priority and description now live in one `ThreatCatalog` table; `mapToStatus`, `SecurityThreat` and `ConfidenceEngine` read from it.
 - **Breaking:** the detector classes (`JailbreakDetector`, `DebuggerDetector`, `FridaDetector`, `HookDetector`, `EmulatorDetector`, `VPNProxyDetector`, `CertificatePinningDetector`, `ReverseEngineeringDetector`, `AppIntegrityDetector`, `SwizzlingDetector`, `DylibInjectionDetector`) and `SecurityLoggerManager` are now `internal` (`AttestationDetector`, `ClipboardMonitor`, `KeyboardExtensionMonitor` and `RepackagingDetector` stay public because they have documented helpers). Use `DSK` and `SecurityMonitor` instead.
 - The `fork()`-based jailbreak check is opt-in.
