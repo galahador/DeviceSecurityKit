@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Documented
+- Release builds should keep whole-module optimization; it inlines the integrity helpers.
+- Evidence check names stay in plaintext because they are public API; see `docs/limitations.md`.
+
 ### Added
 - `Evidence` (`check`, `detail`, `raw`, `redacted()`), `SecurityResult.evidenceItems(for:)` and `ThreatEvent.evidenceItems`: one parser for the `name(detail)`, `name: detail` and `name=detail` evidence strings. `ignoredChecks`, confidence rules and privacy redaction all use it; the string format in results and reports is unchanged.
 - `SecurityMonitor(configuration:detectors:storageNamespace:)` keeps a monitor's persisted threat history in its own keychain item, so several instances do not overwrite each other.
