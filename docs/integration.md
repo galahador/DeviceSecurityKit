@@ -50,8 +50,8 @@ case .block: showBlockedScreen(decision.reasons)
 
 ## Install source, Lockdown Mode and clock changes
 
-`withInstallSourceCheck(true)` reports `untrustedInstall` for anything but App Store and TestFlight. Development builds and TrollStore installs are included, so keep it off in debug configurations. An App Store app that has lost its receipt can also be reported.
-`withLockdownModeDetection(true)` reports `lockdownMode`, and `withClockRollbackDetection(true)` reports a wall clock that moved backwards or jumped compared with the device's monotonic clock, with 2 minutes of tolerance. Both are informational and off by default.
+`withCheck(.untrustedInstall)` reports `untrustedInstall` for anything but App Store and TestFlight. Development builds and TrollStore installs are included, so keep it off in debug configurations. An App Store app that has lost its receipt can also be reported.
+`withCheck(.lockdownMode)` reports `lockdownMode`, and `withCheck(.clockRollback)` reports a wall clock that moved backwards or jumped compared with the device's monotonic clock, with 2 minutes of tolerance. Both are informational and off by default.
 
 ## Sensitive methods
 
@@ -83,9 +83,9 @@ Limits: timing, breakpoint, hardware-register, exception-port and ptrace checks 
 
 ## Secure Enclave and device change
 
-`withSecureEnclaveCheck(true)` reports `missingSecureEnclave` when the Secure Enclave is not available. Every device that runs iOS 16 has one, so this points at an emulated or spoofed environment. It is skipped on the simulator.
+`withCheck(.missingSecureEnclave)` reports `missingSecureEnclave` when the Secure Enclave is not available. Every device that runs iOS 16 has one, so this points at an emulated or spoofed environment. It is skipped on the simulator.
 
-`withDeviceChangeDetection(true)` reports `deviceChanged` when the app's data came from another device, for example after restoring a backup onto a new phone. DSK keeps an install marker in `UserDefaults` (which travels in backups) and a matching ID in a this-device-only keychain item (which does not). A marker without its keychain item means the data moved. A first launch, and a reinstall on the same device, are not reported. When it fires, DSK also rotates its install identity, report signing key and App Attest key, so your backend must treat the phone as a new device and re-register it.
+`withCheck(.deviceChanged)` reports `deviceChanged` when the app's data came from another device, for example after restoring a backup onto a new phone. DSK keeps an install marker in `UserDefaults` (which travels in backups) and a matching ID in a this-device-only keychain item (which does not). A marker without its keychain item means the data moved. A first launch, and a reinstall on the same device, are not reported. When it fires, DSK also rotates its install identity, report signing key and App Attest key, so your backend must treat the phone as a new device and re-register it.
 
 ## Attested reports
 
@@ -106,7 +106,7 @@ let attested = try await DSK.shared.attestedReport(serverNonce: challenge)
 
 - `withDecryptedAppCheck(true)`: an App Store or TestFlight binary that is not FairPlay-encrypted (a dumped and re-signed copy).
 - `withAllowedInstallSources([.appStore, .testFlight, .adHocOrEnterprise])` and `withExpectedBundleID("com.example.app")`.
-- `withAutomationDetection(true)`: WebDriverAgent or XCTest present in the process. It fires under XCTest, so keep it off in test targets.
+- `withCheck(.automationDetected)`: WebDriverAgent or XCTest present in the process. It fires under XCTest, so keep it off in test targets.
 - `withRWXMemoryCheck(true)`: memory that is readable, writable and executable. Apps that use JIT will trigger it.
 - Frida threads (`gum-js-loop`, `pool-frida`) and `DYLD_FORCE_FLAT_NAMESPACE` are checked automatically.
 

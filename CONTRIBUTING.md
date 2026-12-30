@@ -32,7 +32,7 @@ CI runs the same commands on every pull request, and they must pass. On pull req
 
 1. Add a `static let` to `SecurityThreat` and one to `SecurityStatus`.
 2. Add one row to `ThreatCatalog.all` in `Models/ThreatCatalog.swift`: status, severity, persistence, default confidence, threat and status descriptions and optional evidence weights. Row order is the status priority.
-3. Add the detector and one `DetectorEntry` in `SecurityMonitor+Detectors.swift`, plus its config toggle.
+3. Add the detector and one `DetectorEntry` in `SecurityMonitor+Detectors.swift`. For an opt-in signal set `optIn: true` on the catalog row and use `cfg.isEnabled(.yourThreat)`; no new config field is needed.
 4. Add the strings to `Resources/Localizable.xcstrings`.
 
 `ThreatCatalogTests` fails if a threat has no catalog row or no detector.

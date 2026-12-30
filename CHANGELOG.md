@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- `optInChecks`, `isEnabled(_:)` and `withCheck(_:_:)`: opt-in signals are enabled by threat instead of by one config field each. Mark a catalog row `optIn: true` and `.all` enables it.
 - `SecurityThreat.custom(_:severity:isPersistent:description:)` registers an app-defined threat for use with injected detectors.
 - Documentation site under `docs/` (GitHub Pages, just-the-docs theme); the README now keeps only the feature list and a short quick start.
 - Public `DSK.init(monitor:)` so apps and tests can create their own instance; `DSK.shared` remains.
@@ -12,7 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `DeviceSecurityConfiguration` presets `staging`, `all` and `custom { }`.
 - `enforceInDebugBuilds` and `jailbreakForkCheckEnabled` options with `withDebugBuildEnforcement(_:)` and `withJailbreakForkCheck(_:)`.
 - `ignoredChecks` / `withIgnoredChecks(_:)` to suppress individual evidence checks (the name before the parenthesis, e.g. `suspiciousPath`) without disabling a whole detector.
-- Low-severity opt-in signals, all off by default and on in `.all`: `untrustedInstall` (not App Store or TestFlight: development, ad hoc, enterprise, TrollStore, sideloaded), `lockdownMode` and `clockRollback`. Builders: `withInstallSourceCheck`, `withLockdownModeDetection`, `withClockRollbackDetection`.
+- Low-severity opt-in signals, all off by default and on in `.all`: `untrustedInstall` (not App Store or TestFlight: development, ad hoc, enterprise, TrollStore, sideloaded), `lockdownMode` and `clockRollback`. Builders: `withCheck(.untrustedInstall)`, `withCheck(.lockdownMode)`, `withCheck(.clockRollback)`.
 - `DSK.decision(policy:)`, `SecurityResult.decision(policy:context:)` and `RiskEngine.decide`: an `allow` / `review` / `block` action with a 0-100 score and the reasons, from the existing risk engine and a `DecisionPolicy`.
 - `DSK.integrityAnchors()` returns your team ID and signing certificate hash with a ready-to-paste config snippet.
 - A warning is logged once at start when `LSApplicationQueriesSchemes` lists no jailbreak URL scheme.
@@ -25,7 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `scripts/check-api.sh <ref>` and a CI step that fail a pull request when its public API differs from its base branch (skip with the `api-change` label).
 - A `PrivacyInfo.xcprivacy` privacy manifest for the system APIs DSK uses: `UserDefaults`, system boot time and file timestamps.
 - Symlink detection no longer reads file timestamps outside the app (it uses `readlink`).
-- `missingSecureEnclave` (medium) and `deviceChanged` (low) signals, off by default and on in `.all`. Builders: `withSecureEnclaveCheck`, `withDeviceChangeDetection`. `deviceChanged` reports app data that was restored or migrated from another device (the install marker came along in a backup, but the this-device-only keychain item did not) or an inconsistent install identity. A first launch or a reinstall on the same device is not reported. Detecting it rotates the install identity, signing key and App Attest key, as `DeviceIdentity` already does on the next signed report.
+- `missingSecureEnclave` (medium) and `deviceChanged` (low) signals, off by default and on in `.all`. Builders: `withCheck(.missingSecureEnclave)`, `withCheck(.deviceChanged)`. `deviceChanged` reports app data that was restored or migrated from another device (the install marker came along in a backup, but the this-device-only keychain item did not) or an inconsistent install identity. A first launch or a reinstall on the same device is not reported. Detecting it rotates the install identity, signing key and App Attest key, as `DeviceIdentity` already does on the next signed report.
 - `SensitiveMethod` baseline: a watched method whose implementation changes after the first check is reported as `sensitiveMethodChanged(...)`, even inside a trusted image or through a block trampoline. Register methods after your SDKs have finished swizzling.
 - `allowedInstallSources` / `withAllowedInstallSources(_:)` (default App Store and TestFlight) and `InstallSource` is now public. `expectedBundleID` / `withExpectedBundleID(_:)` reports `bundleIdentifierMismatch` under app integrity; `integrityAnchors()` includes it in the snippet.
 - `Countermeasure.Trigger.confirmed(minimumSeverity:)`: fires only for threats whose confidence verdict is confirmed (at least one strong piece of evidence).
@@ -34,7 +35,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `DSK.validationReport()` and `docs/VALIDATION.md`: per-detector results, a clean-device baseline and a device runbook.
 - Configurable scoring: `ConfidencePolicy.threatWeights` and `evidenceWeights`, and `RiskContext.thresholds` (`RiskThresholds`). A test locks the default single-signal scores.
 - `DSK.attestedReport(serverNonce:)`: a signed, device-bound report whose nonce is your server challenge, plus an App Attest assertion over the SHA-256 of the report payload.
-- Opt-in `automationDetected` threat (`withAutomationDetection`) and `withRWXMemoryCheck` (reports `rwxRegion` under dylib injection). Expect false positives under XCTest and in apps that use JIT.
+- Opt-in `automationDetected` threat (`withCheck(.automationDetected)`) and `withRWXMemoryCheck` (reports `rwxRegion` under dylib injection). Expect false positives under XCTest and in apps that use JIT.
 - `docs/MASVS.md` and `CODE_OF_CONDUCT.md`.
 - The reverse-engineering check no longer re-reads and lowercases every loaded image name once per suspicious library (about 70 ms per cycle on the simulator before).
 - `attestedReport(serverNonce:)` runs its check off the cooperative thread pool. The clock check, RWX walk and Frida thread scan tolerate tampered values and odd kernel results without trapping.

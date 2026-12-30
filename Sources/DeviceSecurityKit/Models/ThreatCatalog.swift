@@ -12,6 +12,7 @@ struct ThreatInfo {
     let status: SecurityStatus
     let severity: ThreatSeverity
     let isPersistent: Bool
+    let isOptIn: Bool
     let confidence: Double
     let description: () -> String
     let statusDescription: () -> String
@@ -21,6 +22,7 @@ struct ThreatInfo {
          status: SecurityStatus,
          severity: ThreatSeverity,
          persistent: Bool,
+         optIn: Bool = false,
          confidence: Double,
          description: @escaping () -> String,
          statusDescription: @escaping () -> String,
@@ -29,6 +31,7 @@ struct ThreatInfo {
         self.status = status
         self.severity = severity
         self.isPersistent = persistent
+        self.isOptIn = optIn
         self.confidence = confidence
         self.description = description
         self.statusDescription = statusDescription
@@ -130,12 +133,12 @@ enum ThreatCatalog {
         statusDescription: { String(localized: "Running in emulator", bundle: .module) }
     ),
     ThreatInfo(
-        .automationDetected, status: .automationDetected, severity: .medium, persistent: true, confidence: 0.85,
+        .automationDetected, status: .automationDetected, severity: .medium, persistent: true, optIn: true, confidence: 0.85,
         description: { String(localized: "UI automation framework detected", bundle: .module) },
         statusDescription: { String(localized: "UI automation framework detected", bundle: .module) }
     ),
     ThreatInfo(
-        .missingSecureEnclave, status: .missingSecureEnclave, severity: .medium, persistent: true, confidence: 0.9,
+        .missingSecureEnclave, status: .missingSecureEnclave, severity: .medium, persistent: true, optIn: true, confidence: 0.9,
         description: { String(localized: "Secure Enclave is not available on this device", bundle: .module) },
         statusDescription: { String(localized: "Secure Enclave is not available on this device", bundle: .module) }
     ),
@@ -175,22 +178,22 @@ enum ThreatCatalog {
         statusDescription: { String(localized: "Device is under MDM/enterprise management", bundle: .module) }
     ),
     ThreatInfo(
-        .untrustedInstall, status: .untrustedInstall, severity: .low, persistent: true, confidence: 0.7,
+        .untrustedInstall, status: .untrustedInstall, severity: .low, persistent: true, optIn: true, confidence: 0.7,
         description: { String(localized: "App was not installed from the App Store or TestFlight", bundle: .module) },
         statusDescription: { String(localized: "App was not installed from the App Store or TestFlight", bundle: .module) }
     ),
     ThreatInfo(
-        .clockRollback, status: .clockRollback, severity: .low, persistent: false, confidence: 0.5,
+        .clockRollback, status: .clockRollback, severity: .low, persistent: false, optIn: true, confidence: 0.5,
         description: { String(localized: "Device clock was changed", bundle: .module) },
         statusDescription: { String(localized: "Device clock was changed", bundle: .module) }
     ),
     ThreatInfo(
-        .lockdownMode, status: .lockdownMode, severity: .low, persistent: false, confidence: 0.95,
+        .lockdownMode, status: .lockdownMode, severity: .low, persistent: false, optIn: true, confidence: 0.95,
         description: { String(localized: "Lockdown Mode is enabled", bundle: .module) },
         statusDescription: { String(localized: "Lockdown Mode is enabled", bundle: .module) }
     ),
     ThreatInfo(
-        .deviceChanged, status: .deviceChanged, severity: .low, persistent: false, confidence: 0.6,
+        .deviceChanged, status: .deviceChanged, severity: .low, persistent: false, optIn: true, confidence: 0.6,
         description: { String(localized: "App data was moved from another device", bundle: .module) },
         statusDescription: { String(localized: "App data was moved from another device", bundle: .module) }
     )

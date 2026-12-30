@@ -43,4 +43,19 @@ final class ThreatCatalogTests: XCTestCase {
             XCTAssertNotEqual(info.severity, .normal, "\(info.threat)")
         }
     }
+
+    func testOptInSignalsAreOffByDefaultAndOnInAll() {
+        let optIn = ThreatCatalog.all.filter(\.isOptIn).map(\.threat)
+        XCTAssertFalse(optIn.isEmpty)
+        for threat in optIn {
+            XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(threat), "\(threat)")
+            XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(threat), "\(threat)")
+        }
+    }
+
+    func testWithCheck_togglesASignal() {
+        let on = DeviceSecurityConfiguration.default.withCheck(.lockdownMode)
+        XCTAssertTrue(on.isEnabled(.lockdownMode))
+        XCTAssertFalse(on.withCheck(.lockdownMode, false).isEnabled(.lockdownMode))
+    }
 }

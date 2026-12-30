@@ -155,10 +155,10 @@ final class SignalsTests: XCTestCase {
     }
 
     func testAllPresetEnablesNewSignals() {
-        XCTAssertTrue(DeviceSecurityConfiguration.all.installSourceCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.lockdownModeDetectionEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.clockRollbackDetectionEnabled)
-        XCTAssertFalse(DeviceSecurityConfiguration.default.installSourceCheckEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.untrustedInstall))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.lockdownMode))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.clockRollback))
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.untrustedInstall))
     }
 }
 
@@ -455,9 +455,9 @@ final class AutomationAndRWXTests: XCTestCase {
     }
 
     func testNewChecksAreOptInAndOnInAll() {
-        XCTAssertFalse(DeviceSecurityConfiguration.default.automationDetectionEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.automationDetected))
         XCTAssertFalse(DeviceSecurityConfiguration.default.rwxMemoryCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.automationDetectionEnabled)
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.automationDetected))
         XCTAssertTrue(DeviceSecurityConfiguration.all.rwxMemoryCheckEnabled)
         XCTAssertEqual(SecurityThreat.automationDetected.severity, .medium)
     }

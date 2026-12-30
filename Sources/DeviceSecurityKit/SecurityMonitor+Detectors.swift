@@ -84,17 +84,17 @@ extension SecurityMonitor {
                           check: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
                           check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) }),
-            DetectorEntry(threat: .untrustedInstall, enabled: cfg.installSourceCheckEnabled,
+            DetectorEntry(threat: .untrustedInstall, enabled: cfg.isEnabled(.untrustedInstall),
                           check: { InstallSourceDetector.collectEvidence(allowed: cfg.allowedInstallSources) }),
-            DetectorEntry(threat: .lockdownMode, enabled: cfg.lockdownModeDetectionEnabled,
+            DetectorEntry(threat: .lockdownMode, enabled: cfg.isEnabled(.lockdownMode),
                           check: { LockdownModeDetector.collectEvidence() }),
-            DetectorEntry(threat: .clockRollback, enabled: cfg.clockRollbackDetectionEnabled,
+            DetectorEntry(threat: .clockRollback, enabled: cfg.isEnabled(.clockRollback),
                           check: { ClockRollbackDetector.collectEvidence() }),
-            DetectorEntry(threat: .missingSecureEnclave, enabled: cfg.secureEnclaveCheckEnabled,
+            DetectorEntry(threat: .missingSecureEnclave, enabled: cfg.isEnabled(.missingSecureEnclave),
                           check: { SecureEnclaveDetector.collectEvidence() }),
-            DetectorEntry(threat: .automationDetected, enabled: cfg.automationDetectionEnabled,
+            DetectorEntry(threat: .automationDetected, enabled: cfg.isEnabled(.automationDetected),
                           check: { AutomationDetector.collectEvidence() }),
-            DetectorEntry(threat: .deviceChanged, enabled: cfg.deviceChangeDetectionEnabled,
+            DetectorEntry(threat: .deviceChanged, enabled: cfg.isEnabled(.deviceChanged),
                           check: { DeviceChangeDetector.collectEvidence() })
         ]
     }

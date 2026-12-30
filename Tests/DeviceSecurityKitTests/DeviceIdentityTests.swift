@@ -178,10 +178,10 @@ final class DeviceIdentityTests: XCTestCase {
     }
 
     func testNewSignals_areOffByDefaultAndOnInAll() {
-        XCTAssertFalse(DeviceSecurityConfiguration.default.deviceChangeDetectionEnabled)
-        XCTAssertFalse(DeviceSecurityConfiguration.default.secureEnclaveCheckEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.deviceChangeDetectionEnabled)
-        XCTAssertTrue(DeviceSecurityConfiguration.all.secureEnclaveCheckEnabled)
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.deviceChanged))
+        XCTAssertFalse(DeviceSecurityConfiguration.default.isEnabled(.missingSecureEnclave))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.deviceChanged))
+        XCTAssertTrue(DeviceSecurityConfiguration.all.isEnabled(.missingSecureEnclave))
         XCTAssertEqual(SecurityThreat.missingSecureEnclave.severity, .medium)
         XCTAssertEqual(SecurityThreat.deviceChanged.severity, .low)
     }
