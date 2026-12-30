@@ -16,7 +16,7 @@ struct ThreatInfo {
     let confidence: Double
     let description: () -> String
     let statusDescription: () -> String
-    let evidenceWeights: [(prefix: String, weight: Double)]
+    let evidenceWeights: [(check: String, weight: Double)]
 
     init(_ threat: SecurityThreat,
          status: SecurityStatus,
@@ -26,7 +26,7 @@ struct ThreatInfo {
          confidence: Double,
          description: @escaping () -> String,
          statusDescription: @escaping () -> String,
-         evidenceWeights: [(prefix: String, weight: Double)] = []) {
+         evidenceWeights: [(check: String, weight: Double)] = []) {
         self.threat = threat
         self.status = status
         self.severity = severity
@@ -63,7 +63,7 @@ enum ThreatCatalog {
         .jailbreak, status: .jailbroken, severity: .critical, persistent: true, confidence: 0.6,
         description: { String(localized: "Device is jailbroken", bundle: .module) },
         statusDescription: { String(localized: "Device is jailbroken", bundle: .module) },
-        evidenceWeights: [("forkSucceeded", 0.95), ("dopamineDyldMarker", 0.95), ("sandboxEscapeWritable", 0.9), ("antiDetectionTool(", 0.8), ("symbolicLink(", 0.6), ("suspiciousPath(", 0.6), ("prebootPath(", 0.7), ("urlSchemeResponds(", 0.5), ("envVar(", 0.4)]
+        evidenceWeights: [("forkSucceeded", 0.95), ("dopamineDyldMarker", 0.95), ("sandboxEscapeWritable", 0.9), ("antiDetectionTool", 0.8), ("symbolicLink", 0.6), ("suspiciousPath", 0.6), ("prebootPath", 0.7), ("urlSchemeResponds", 0.5), ("envVar", 0.4)]
     ),
     ThreatInfo(
         .reverseEngineering, status: .reverseEngineered, severity: .critical, persistent: true, confidence: 0.85,
@@ -89,7 +89,7 @@ enum ThreatCatalog {
         .fridaDetected, status: .fridaDetected, severity: .critical, persistent: true, confidence: 0.6,
         description: { String(localized: "Frida instrumentation runtime detected", bundle: .module) },
         statusDescription: { String(localized: "Frida instrumentation runtime detected", bundle: .module) },
-        evidenceWeights: [("fridaGadget", 0.95), ("fridaThread(", 0.9), ("fridaServerFilesystemArtifact(", 0.9), ("fridaSymbol(", 0.85), ("loadedLibrary(", 0.8), ("openPort(", 0.4)]
+        evidenceWeights: [("fridaGadget", 0.95), ("fridaThread", 0.9), ("fridaServerFilesystemArtifact", 0.9), ("fridaSymbol", 0.85), ("loadedLibrary", 0.8), ("openPort", 0.4)]
     ),
     ThreatInfo(
         .attestationFailed, status: .attestationFailed, severity: .critical, persistent: true, confidence: 0.95,
@@ -105,7 +105,7 @@ enum ThreatCatalog {
         .dylibInjection, status: .dylibInjection, severity: .critical, persistent: true, confidence: 0.6,
         description: { String(localized: "Unauthorized dynamic library injected into process", bundle: .module) },
         statusDescription: { String(localized: "Unauthorized dynamic library injected into process", bundle: .module) },
-        evidenceWeights: [("unexpectedLoadCommand", 0.9), ("injectedImage", 0.8), ("envVar", 0.5), ("rwxRegion(", 0.6)]
+        evidenceWeights: [("unexpectedLoadCommand", 0.9), ("injectedImage", 0.8), ("envVar", 0.5), ("rwxRegion", 0.6)]
     ),
     ThreatInfo(
         .repackaged, status: .repackaged, severity: .critical, persistent: true, confidence: 0.95,

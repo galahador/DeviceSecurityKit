@@ -94,10 +94,6 @@ extension SecurityMonitor {
         return result
     }
 
-    static func checkID(_ evidence: String) -> String {
-        evidence.prefix { $0 != "(" }.description
-    }
-
     func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
         let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
@@ -114,7 +110,7 @@ extension SecurityMonitor {
                 continue
             }
             if let raw = outcome {
-                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Self.checkID($0)) }
+                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Evidence($0).check) }
                 guard !found.isEmpty else { continue }
                 threats.append(entry.threat)
                 evidence[entry.threat] = found

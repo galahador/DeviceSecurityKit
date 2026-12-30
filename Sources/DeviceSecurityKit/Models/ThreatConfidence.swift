@@ -61,8 +61,9 @@ public enum ConfidenceEngine {
         let rules = ThreatCatalog.info(for: threat)?.evidenceWeights ?? []
         let overrides = policy.evidenceWeights.sorted { $0.key.count > $1.key.count }
         let miss = evidence.reduce(1.0) { partial, item in
+            let check = Evidence(item).check
             let weight = overrides.first { item.hasPrefix($0.key) }?.value
-                ?? rules.first { item.hasPrefix($0.prefix) }?.weight
+                ?? rules.first { $0.check == check }?.weight
                 ?? fallback
             return partial * (1 - clamp(weight))
         }

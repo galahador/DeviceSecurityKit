@@ -31,7 +31,7 @@ public struct ValidationReport: Equatable, Sendable {
 
     public var firedChecks: [String] {
         detectors.filter(\.fired).flatMap { detector in
-            detector.evidence.map { "\(detector.threat.rawValue).\(SecurityMonitor.checkID($0))" }
+            detector.evidence.map { "\(detector.threat.rawValue).\(Evidence($0).check)" }
         }
     }
 

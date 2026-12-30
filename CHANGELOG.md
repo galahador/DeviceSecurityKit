@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- `Evidence` (`check`, `detail`, `raw`, `redacted()`), `SecurityResult.evidenceItems(for:)` and `ThreatEvent.evidenceItems`: one parser for the `name(detail)`, `name: detail` and `name=detail` evidence strings. `ignoredChecks`, confidence rules and privacy redaction all use it; the string format in results and reports is unchanged.
 - `SecurityMonitor(configuration:detectors:storageNamespace:)` keeps a monitor's persisted threat history in its own keychain item, so several instances do not overwrite each other.
 - `optInChecks`, `isEnabled(_:)` and `withCheck(_:_:)`: opt-in signals are enabled by threat instead of by one config field each. Mark a catalog row `optIn: true` and `.all` enables it.
 - `SecurityThreat.custom(_:severity:isPersistent:description:)` registers an app-defined threat for use with injected detectors.
@@ -43,6 +44,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
+- Built-in confidence rules match the evidence check name exactly instead of by string prefix. Custom `ConfidencePolicy.evidenceWeights` keys still match by prefix.
 - **Breaking:** `SecurityThreat` and `SecurityStatus` are now structs with static constants instead of enums, so new signals no longer break exhaustive `switch` statements. `SecurityThreat(rawValue:)` is non-failable, unknown identifiers decode with severity `.normal`, and `SecurityStatus` exposes an `id` string. Switch over them with a `default` case. The JSON shape of reports and history is unchanged.
 - Threat severity, persistence, default confidence, status priority and description now live in one `ThreatCatalog` table; `mapToStatus`, `SecurityThreat` and `ConfidenceEngine` read from it.
 - **Breaking:** the detector classes (`JailbreakDetector`, `DebuggerDetector`, `FridaDetector`, `HookDetector`, `EmulatorDetector`, `VPNProxyDetector`, `CertificatePinningDetector`, `ReverseEngineeringDetector`, `AppIntegrityDetector`, `SwizzlingDetector`, `DylibInjectionDetector`) and `SecurityLoggerManager` are now `internal` (`AttestationDetector`, `ClipboardMonitor`, `KeyboardExtensionMonitor` and `RepackagingDetector` stay public because they have documented helpers). Use `DSK` and `SecurityMonitor` instead.
