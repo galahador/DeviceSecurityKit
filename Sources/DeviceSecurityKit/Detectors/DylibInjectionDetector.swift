@@ -19,6 +19,10 @@ final class DylibInjectionDetector {
             0xEF, 0x15, 0x51, 0x4F, 0x4B, 0x04, 0x23, 0x12,
             0x5D, 0x9B, 0x55, 0x6F, 0x9B, 0xAB, 0x9F, 0xAB, 0xBA
         ]
+        static let forceFlatNamespaceBytes: [UInt8] = [
+            0x69, 0x1B, 0x96, 0x20, 0x67, 0x30, 0x31, 0xAD, 0x62, 0x65, 0x99, 0xD9, 0x58, 0xB2, 0x70, 0xF4,
+            0x63, 0xDA, 0xA7, 0x83, 0xF0, 0xD4, 0x2B, 0x4E, 0xA8, 0x17, 0x26, 0x2A, 0xAA
+        ]
         static let envVarSeparator: Character = ":"
 
         static let evidenceEnvVarLabel = "envVar"
@@ -59,7 +63,7 @@ final class DylibInjectionDetector {
 #if targetEnvironment(simulator)
         return false
 #else
-        return checkDYLDEnvironment() || checkLoadedImages() || checkMainBinaryLoadCommands()
+        return checkDYLDEnvironment() || forceFlatNamespaceSet() || checkLoadedImages() || checkMainBinaryLoadCommands()
 #endif
     }
 
@@ -74,6 +78,9 @@ final class DylibInjectionDetector {
         let envVar = o.reveal(Constants.envVarBytes)
         if let value = unexpectedInsertedLibraries(envVar) {
             evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, Constants.assignment(envVar, value)))
+        }
+        if forceFlatNamespaceSet() {
+            evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, o.reveal(Constants.forceFlatNamespaceBytes)))
         }
 #endif
 
@@ -137,6 +144,14 @@ final class DylibInjectionDetector {
             return true
         }
         return false
+#endif
+    }
+
+    static func forceFlatNamespaceSet() -> Bool {
+#if DEBUG
+        return false
+#else
+        return getenv(StringObfuscator.shared.reveal(Constants.forceFlatNamespaceBytes)) != nil
 #endif
     }
 

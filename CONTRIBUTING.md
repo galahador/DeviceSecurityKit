@@ -18,7 +18,7 @@ xcodebuild build -scheme DeviceSecurityKit -destination 'generic/platform=iOS Si
 xcodebuild test -scheme DeviceSecurityKit-Package -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
-CI runs the same commands on every pull request, and they must pass.
+CI runs the same commands on every pull request, and they must pass. On pull requests CI also runs `scripts/check-api.sh origin/<base branch>`, which builds the base branch and your branch and fails when the public API differs. If the change is intended, describe it in `CHANGELOG.md` and add the `api-change` label to the pull request. You can run it locally with `./scripts/check-api.sh origin/develop`.
 
 ## Guidelines
 

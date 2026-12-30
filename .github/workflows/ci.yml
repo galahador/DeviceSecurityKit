@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main, develop]
 
@@ -15,7 +16,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Build for iOS
         run: xcodebuild build -scheme DeviceSecurityKit -destination 'generic/platform=iOS Simulator'
       - name: Run tests
         run: xcodebuild test -scheme DeviceSecurityKit-Package -destination 'platform=iOS Simulator,name=iPhone 16'
+      - name: Check public API
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'api-change')
+        run: ./scripts/check-api.sh origin/${{ github.base_ref }}

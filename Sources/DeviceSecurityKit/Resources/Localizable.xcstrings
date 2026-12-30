@@ -473,6 +473,72 @@
           }
         }
       }
+    },
+    "App was not installed from the App Store or TestFlight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App was not installed from the App Store or TestFlight"
+          }
+        }
+      }
+    },
+    "Lockdown Mode is enabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lockdown Mode is enabled"
+          }
+        }
+      }
+    },
+    "Device clock was changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device clock was changed"
+          }
+        }
+      }
+    },
+    "Secure Enclave is not available on this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure Enclave is not available on this device"
+          }
+        }
+      }
+    },
+    "App data was moved from another device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App data was moved from another device"
+          }
+        }
+      }
+    },
+    "UI automation framework detected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UI automation framework detected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

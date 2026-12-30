@@ -82,6 +82,13 @@ final class JailbreakDetector {
 #endif
     }
 
+    static func missingQueriedSchemesWarning(declared: [String]?) -> String? {
+        let declaredSet = Set(declared ?? [])
+        let known = jailbreakListOptions.urlSchemes.compactMap { $0.split(separator: ":").first.map(String.init) }
+        guard !known.contains(where: declaredSet.contains) else { return nil }
+        return "LSApplicationQueriesSchemes in Info.plist does not list any jailbreak URL scheme, so URL-scheme jailbreak checks cannot see installed jailbreak apps"
+    }
+
     // MARK: - Public
     
     public static func isJailbroken() -> Bool {
@@ -97,6 +104,7 @@ final class JailbreakDetector {
             || checkSuspiciousEnvironmentVars()
             || checkPrebootJailbreakPaths()
             || checkAntiDetectionToolLoadedImages()
+            || !DopamineDetector.collectEvidence().isEmpty
     }
     
     public static func getDetectionDetails(includeForkCheck: Bool = false) -> [String] {
@@ -108,6 +116,7 @@ final class JailbreakDetector {
         evidence.append(contentsOf: collectEnvVarEvidence())
         evidence.append(contentsOf: collectPrebootEnumerationEvidence())
         evidence.append(contentsOf: collectAntiDetectionToolEvidence())
+        evidence.append(contentsOf: DopamineDetector.collectEvidence())
         return evidence
     }
 
@@ -122,9 +131,7 @@ final class JailbreakDetector {
                     found.append(Constants.prebootPathEvidence(path))
                 }
             }
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-               let fileType = attrs[.type] as? FileAttributeType,
-               fileType == .typeSymbolicLink {
+            if isSymbolicLink(path) {
                 found.append(Constants.symbolicLink(path))
             }
         }
@@ -219,19 +226,12 @@ final class JailbreakDetector {
     }
     
     private static func checkSymbolicLinks() -> Bool {
-        for path in filesystemPaths {
-            do {
-                let attributes = try FileManager.default.attributesOfItem(atPath: path)
-                if let fileType = attributes[.type] as? FileAttributeType,
-                   fileType == .typeSymbolicLink {
-                    return true
-                }
-            } catch {
-                continue
-            }
-        }
-        
-        return false
+        return filesystemPaths.contains { isSymbolicLink($0) }
+    }
+
+    static func isSymbolicLink(_ path: String) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 1)
+        return readlink(path, &buffer, buffer.count) >= 0
     }
     
     private static func checkSuspiciousEnvironmentVars() -> Bool {

@@ -9,6 +9,33 @@ All notable changes to this project are documented here. The format follows [Kee
 - `Detector` protocol and `SecurityMonitor(configuration:detectors:)` to inject or mock detectors.
 - `DeviceSecurityConfiguration` presets `staging`, `all` and `custom { }`.
 - `enforceInDebugBuilds` and `jailbreakForkCheckEnabled` options with `withDebugBuildEnforcement(_:)` and `withJailbreakForkCheck(_:)`.
+- `ignoredChecks` / `withIgnoredChecks(_:)` to suppress individual evidence checks (the name before the parenthesis, e.g. `suspiciousPath`) without disabling a whole detector.
+- Low-severity opt-in signals, all off by default and on in `.all`: `untrustedInstall` (not App Store or TestFlight: development, ad hoc, enterprise, TrollStore, sideloaded), `lockdownMode` and `clockRollback`. Builders: `withInstallSourceCheck`, `withLockdownModeDetection`, `withClockRollbackDetection`.
+- `DSK.decision(policy:)`, `SecurityResult.decision(policy:context:)` and `RiskEngine.decide`: an `allow` / `review` / `block` action with a 0-100 score and the reasons, from the existing risk engine and a `DecisionPolicy`.
+- `DSK.integrityAnchors()` returns your team ID and signing certificate hash with a ready-to-paste config snippet.
+- A warning is logged once at start when `LSApplicationQueriesSchemes` lists no jailbreak URL scheme.
+- `debuggerDenyAttachEnabled` / `withDebuggerDenyAttach(_:)`: `PT_DENY_ATTACH` hardening is now an explicit option and **off by default**. Before, it ran whenever the debugger check was on, and the `ptrace` check applied it again on every cycle. The `ptrace` check now runs only when the option is on.
+- Hardware breakpoint and watchpoint detection: the debug registers of every thread are read on arm64 devices (Release builds only). New debugger evidence names: `hardwareBreakpoint`, `hardwareWatchpoint`.
+- `SensitiveMethod` and `withSensitiveMethods(_:)`: name Objective-C methods that must keep their original implementation (class, selector, instance or class method, optional `allowedImages`). A method whose implementation lives outside system images, the app binary and your allowed images, or in unresolvable memory, is reported as `sensitiveMethodHooked(...)` under the method-swizzling threat.
+- DSK's own integrity check covers about 30 entry points (before about 16), including the functions the monitor actually calls, the scoring and decision engines and the new signals, and now looks for an inline-hook trampoline (`ldr x16/x17, <literal>; br x16/x17`) at the start of each one on arm64 devices.
+- `flagDetectorTimeouts` / `withFlagDetectorTimeouts(_:)` (off by default): a detector that times out or is still running from the previous cycle is reported as its threat with `detectorTimedOut` evidence, so stalling a check can no longer hide a threat. It can be silenced with `ignoredChecks`.
+- Dopamine detection: the loaded dyld's `LC_UUID` starting with `DOPA` marks a Dopamine-patched dynamic linker, which stays visible when Dopamine's hide mode removes `/var/jb`. Reported as `dopamineDyldMarker` under the jailbreak threat.
+- `scripts/check-api.sh <ref>` and a CI step that fail a pull request when its public API differs from its base branch (skip with the `api-change` label).
+- A `PrivacyInfo.xcprivacy` privacy manifest for the system APIs DSK uses: `UserDefaults`, system boot time and file timestamps.
+- Symlink detection no longer reads file timestamps outside the app (it uses `readlink`).
+- `missingSecureEnclave` (medium) and `deviceChanged` (low) signals, off by default and on in `.all`. Builders: `withSecureEnclaveCheck`, `withDeviceChangeDetection`. `deviceChanged` reports app data that was restored or migrated from another device (the install marker came along in a backup, but the this-device-only keychain item did not) or an inconsistent install identity. A first launch or a reinstall on the same device is not reported. Detecting it rotates the install identity, signing key and App Attest key, as `DeviceIdentity` already does on the next signed report.
+- `SensitiveMethod` baseline: a watched method whose implementation changes after the first check is reported as `sensitiveMethodChanged(...)`, even inside a trusted image or through a block trampoline. Register methods after your SDKs have finished swizzling.
+- `allowedInstallSources` / `withAllowedInstallSources(_:)` (default App Store and TestFlight) and `InstallSource` is now public. `expectedBundleID` / `withExpectedBundleID(_:)` reports `bundleIdentifierMismatch` under app integrity; `integrityAnchors()` includes it in the snippet.
+- `Countermeasure.Trigger.confirmed(minimumSeverity:)`: fires only for threats whose confidence verdict is confirmed (at least one strong piece of evidence).
+- Frida thread-name detection (`fridaThread`) and a `DYLD_FORCE_FLAT_NAMESPACE` environment check.
+- `withDecryptedAppCheck(_:)`: reports `executableNotEncrypted` when an App Store or TestFlight build's binary is not FairPlay-encrypted.
+- `DSK.validationReport()` and `docs/VALIDATION.md`: per-detector results, a clean-device baseline and a device runbook.
+- Configurable scoring: `ConfidencePolicy.threatWeights` and `evidenceWeights`, and `RiskContext.thresholds` (`RiskThresholds`). A test locks the default single-signal scores.
+- `DSK.attestedReport(serverNonce:)`: a signed, device-bound report whose nonce is your server challenge, plus an App Attest assertion over the SHA-256 of the report payload.
+- Opt-in `automationDetected` threat (`withAutomationDetection`) and `withRWXMemoryCheck` (reports `rwxRegion` under dylib injection). Expect false positives under XCTest and in apps that use JIT.
+- `docs/MASVS.md` and `CODE_OF_CONDUCT.md`.
+- The reverse-engineering check no longer re-reads and lowercases every loaded image name once per suspicious library (about 70 ms per cycle on the simulator before).
+- `attestedReport(serverNonce:)` runs its check off the cooperative thread pool. The clock check, RWX walk and Frida thread scan tolerate tampered values and odd kernel results without trapping.
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed

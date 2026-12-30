@@ -47,7 +47,9 @@ final class SecurityThreatTests: XCTestCase {
             .screenRecording, .hooked, .pinningBypassed, .vpnDetected, .proxyDetected,
             .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered,
             .repackaged, .screenshotTaken, .dylibInjection, .mdmDetected, .clipboardExfiltration,
-            .externalDisplayConnected, .thirdPartyKeyboardActive
+            .externalDisplayConnected, .thirdPartyKeyboardActive,
+            .untrustedInstall, .lockdownMode, .clockRollback,
+            .missingSecureEnclave, .deviceChanged, .automationDetected
         ]
         if let legacy = SecurityThreat(rawValue: "noThreat") {
             expectedThreats.insert(legacy)

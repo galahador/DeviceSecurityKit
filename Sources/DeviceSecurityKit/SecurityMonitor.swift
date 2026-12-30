@@ -80,6 +80,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var historyEvents: [ThreatEvent] = []
         var callbackEvents: [ThreatEvent] = []
         var currentThreats: [SecurityThreat] = []
+        var confirmedThreats: Set<SecurityThreat> = []
         var statusHandler: ((SecurityStatus) -> Void)?
         var threatHandler: ((SecurityThreat) -> Void)?
         var threatEventHandler: ((ThreatEvent) -> Void)?
@@ -392,13 +393,20 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         guard let cfg = started else { return }
 
-        if cfg.debuggerCheckEnabled {
+        if cfg.debuggerCheckEnabled && cfg.debuggerDenyAttachEnabled {
             DebuggerDetector.applyDenyAttach()
         }
 
         if BuildConfiguration.isDebug && !cfg.enforceInDebugBuilds && (cfg.debuggerCheckEnabled || cfg.emulatorCheckEnabled) {
             Self.logger.warning("Debugger and emulator checks are skipped in Debug builds; set enforceInDebugBuilds to run them")
         }
+
+#if !targetEnvironment(simulator)
+        if cfg.jailbreakCheckEnabled,
+           let warning = JailbreakDetector.missingQueriedSchemesWarning(declared: Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) {
+            Self.logger.warning(warning)
+        }
+#endif
 
         syncObservers(from: nil, to: cfg)
 

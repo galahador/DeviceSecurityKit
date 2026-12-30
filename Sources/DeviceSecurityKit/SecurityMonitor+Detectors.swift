@@ -35,13 +35,19 @@ extension SecurityMonitor {
             DetectorEntry(threat: .jailbreak, enabled: cfg.jailbreakCheckEnabled,
                           check: { Self.flagged(JailbreakDetector.getDetectionDetails(includeForkCheck: cfg.jailbreakForkCheckEnabled)) }),
             DetectorEntry(threat: .debugger, enabled: cfg.debuggerCheckEnabled,
-                          check: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds)) }),
+                          check: { Self.flagged(DebuggerDetector.triggeredMethods(enforceInDebug: cfg.enforceInDebugBuilds, denyAttach: cfg.debuggerDenyAttachEnabled)) }),
             DetectorEntry(threat: .emulator, enabled: emulatorEnabled,
                           check: { let result = EmulatorDetector.detectEmulator(); return Self.flagged(result.isEmulator, result.detectionMethods) }),
             DetectorEntry(threat: .reverseEngineering, enabled: cfg.reverseEngineeringCheckEnabled,
                           check: { Self.flagged(ReverseEngineeringDetector.isReverseEngineered(), ["reverseEngineeringToolDetected"]) }),
             DetectorEntry(threat: .appIntegrity, enabled: cfg.appIntegrityCheckEnabled,
-                          check: { Self.flagged(AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID), ["integrityCheckFailed"]) }),
+                          check: {
+                var evidence: [String] = []
+                if AppIntegrityDetector.isIntegrityCompromised(expectedTeamID: cfg.expectedTeamID) { evidence.append("integrityCheckFailed") }
+                if cfg.decryptedAppCheckEnabled, ExecutableEncryptionDetector.collectEvidence() != nil { evidence.append("executableNotEncrypted") }
+                if AppIntegrityDetector.bundleIdentifierMismatch(expected: cfg.expectedBundleID, actual: Bundle.main.bundleIdentifier) { evidence.append("bundleIdentifierMismatch") }
+                return Self.flagged(evidence)
+            }),
             DetectorEntry(threat: .screenRecording, enabled: cfg.screenRecordingCheckEnabled && provider != nil,
                           check: { Self.flagged(provider?.isScreenBeingRecorded() ?? false, ["screenBeingRecorded"]) }),
             DetectorEntry(threat: .hooked, enabled: cfg.hookDetectionEnabled,
@@ -53,7 +59,7 @@ extension SecurityMonitor {
             DetectorEntry(threat: .proxyDetected, enabled: cfg.vpnProxyDetectionEnabled,
                           check: { Self.flagged(VPNProxyDetector.isProxyActive(), ["proxyConfigured"]) }),
             DetectorEntry(threat: .methodSwizzling, enabled: cfg.swizzlingDetectionEnabled,
-                          check: { Self.flagged(SwizzlingDetector.isSwizzled(), ["methodSwizzlingDetected"]) }),
+                          check: { Self.flagged((SwizzlingDetector.isSwizzled() ? ["methodSwizzlingDetected"] : []) + SensitiveMethodDetector.collectEvidence(cfg.sensitiveMethods)) }),
             DetectorEntry(threat: .fridaDetected, enabled: cfg.fridaDetectionEnabled,
                           check: { Self.flagged(FridaDetector.collectEvidence(portScanEnabled: cfg.fridaPortScanEnabled, ports: cfg.fridaPorts)) }),
             DetectorEntry(threat: .attestationFailed, enabled: cfg.attestationCheckEnabled,
@@ -65,7 +71,11 @@ extension SecurityMonitor {
             DetectorEntry(threat: .screenshotTaken, enabled: cfg.screenshotDetectionEnabled,
                           check: { Self.flagged(ScreenshotDetector.wasScreenshotTaken(), ["screenshotDetectedInWindow"]) }),
             DetectorEntry(threat: .dylibInjection, enabled: cfg.dylibInjectionDetectionEnabled,
-                          check: { Self.flagged(DylibInjectionDetector.isDylibInjected(), DylibInjectionDetector.collectEvidence()) }),
+                          check: {
+                var evidence = DylibInjectionDetector.isDylibInjected() ? DylibInjectionDetector.collectEvidence() : []
+                if cfg.rwxMemoryCheckEnabled && !skipsInDebug { evidence += RWXRegionDetector.collectEvidence() }
+                return Self.flagged(evidence)
+            }),
             DetectorEntry(threat: .mdmDetected, enabled: cfg.mdmDetectionEnabled,
                           check: { Self.flagged(MDMDetector.isManagedConfigurationPresent(), MDMDetector.collectEvidence()) }),
             DetectorEntry(threat: .clipboardExfiltration, enabled: cfg.clipboardMonitoringEnabled,
@@ -73,7 +83,19 @@ extension SecurityMonitor {
             DetectorEntry(threat: .externalDisplayConnected, enabled: cfg.externalDisplayDetectionEnabled,
                           check: { Self.flagged(ExternalDisplayDetector.isExternalDisplayConnected(), ExternalDisplayDetector.collectEvidence()) }),
             DetectorEntry(threat: .thirdPartyKeyboardActive, enabled: cfg.keyboardExtensionDetectionEnabled,
-                          check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) })
+                          check: { Self.flagged(KeyboardExtensionMonitor.isThirdPartyKeyboardActive(), KeyboardExtensionMonitor.collectEvidence()) }),
+            DetectorEntry(threat: .untrustedInstall, enabled: cfg.installSourceCheckEnabled,
+                          check: { InstallSourceDetector.collectEvidence(allowed: cfg.allowedInstallSources) }),
+            DetectorEntry(threat: .lockdownMode, enabled: cfg.lockdownModeDetectionEnabled,
+                          check: { LockdownModeDetector.collectEvidence() }),
+            DetectorEntry(threat: .clockRollback, enabled: cfg.clockRollbackDetectionEnabled,
+                          check: { ClockRollbackDetector.collectEvidence() }),
+            DetectorEntry(threat: .missingSecureEnclave, enabled: cfg.secureEnclaveCheckEnabled,
+                          check: { SecureEnclaveDetector.collectEvidence() }),
+            DetectorEntry(threat: .automationDetected, enabled: cfg.automationDetectionEnabled,
+                          check: { AutomationDetector.collectEvidence() }),
+            DetectorEntry(threat: .deviceChanged, enabled: cfg.deviceChangeDetectionEnabled,
+                          check: { DeviceChangeDetector.collectEvidence() })
         ]
     }
 }

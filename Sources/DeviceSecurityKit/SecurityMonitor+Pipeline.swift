@@ -96,6 +96,10 @@ extension SecurityMonitor {
     
     
 
+    static func checkID(_ evidence: String) -> String {
+        evidence.prefix { $0 != "(" }.description
+    }
+
     func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
         let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
@@ -104,7 +108,16 @@ extension SecurityMonitor {
         var diagnostics: [String: DetectorDiagnostic] = [:]
 
         for entry in detectorEntries(cfg, provider) where entry.enabled {
-            if let found = runDetector(name: entry.threat.rawValue, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil {
+            let name = entry.threat.rawValue
+            let outcome = runDetector(name: name, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil
+            if outcome == nil, cfg.flagDetectorTimeouts, !cfg.ignoredChecks.contains("detectorTimedOut"), diagnostics[name]?.timedOut == true {
+                threats.append(entry.threat)
+                evidence[entry.threat] = ["detectorTimedOut"]
+                continue
+            }
+            if let raw = outcome {
+                let found = cfg.ignoredChecks.isEmpty ? raw : raw.filter { !cfg.ignoredChecks.contains(Self.checkID($0)) }
+                guard !found.isEmpty else { continue }
                 threats.append(entry.threat)
                 evidence[entry.threat] = found
             }
@@ -142,6 +155,7 @@ extension SecurityMonitor {
             s.lastThreatCallbackTime[event.threat] = now
         }
         outcome.currentThreats = Array(currentThreats)
+        outcome.confirmedThreats = Set(result.confirmedThreats())
 
         let pruned = s.pruneExpiredHistory(now: now)
         if pruned || !outcome.historyEvents.isEmpty {
@@ -182,7 +196,7 @@ extension SecurityMonitor {
         DispatchQueue.main.async {
             for cm in outcome.countermeasures {
                 let targets = cm.throttled ? callbackThreats : outcome.currentThreats
-                for threat in targets where cm.matches(threat) {
+                for threat in targets where cm.matches(threat, confirmed: outcome.confirmedThreats) {
                     cm.action(threat)
                 }
             }
@@ -227,6 +241,8 @@ extension SecurityMonitor {
         if result.isScreenRecorded          { return .screenRecording }
         // Medium
         if result.isEmulator                { return .emulator }
+        if result.isAutomationDetected      { return .automationDetected }
+        if result.isSecureEnclaveMissing    { return .missingSecureEnclave }
         if result.isVPNDetected              { return .vpnDetected }
         if result.isProxyDetected            { return .proxyDetected }
         if result.isScreenshotTaken         { return .screenshotTaken }
@@ -235,6 +251,10 @@ extension SecurityMonitor {
         if result.isThirdPartyKeyboardActive { return .thirdPartyKeyboardActive }
         // Low
         if result.isMDMDetected             { return .mdmDetected }
+        if result.isUntrustedInstall        { return .untrustedInstall }
+        if result.isClockRolledBack         { return .clockRollback }
+        if result.isLockdownMode            { return .lockdownMode }
+        if result.isDeviceChanged           { return .deviceChanged }
         
         return .compromised
     }

@@ -39,6 +39,20 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var privacy: PrivacyPolicy
     public var jailbreakForkCheckEnabled: Bool
     public var enforceInDebugBuilds: Bool
+    public var ignoredChecks: Set<String>
+    public var flagDetectorTimeouts: Bool
+    public var sensitiveMethods: [SensitiveMethod]
+    public var debuggerDenyAttachEnabled: Bool
+    public var installSourceCheckEnabled: Bool
+    public var allowedInstallSources: Set<InstallSource>
+    public var decryptedAppCheckEnabled: Bool
+    public var automationDetectionEnabled: Bool
+    public var rwxMemoryCheckEnabled: Bool
+    public var expectedBundleID: String?
+    public var lockdownModeDetectionEnabled: Bool
+    public var clockRollbackDetectionEnabled: Bool
+    public var secureEnclaveCheckEnabled: Bool
+    public var deviceChangeDetectionEnabled: Bool
     
     public init(
         jailbreakCheckEnabled: Bool = true,
@@ -71,7 +85,21 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         keyboardExtensionDetectionEnabled: Bool = false,
         privacy: PrivacyPolicy = .standard,
         jailbreakForkCheckEnabled: Bool = false,
-        enforceInDebugBuilds: Bool = false
+        enforceInDebugBuilds: Bool = false,
+        ignoredChecks: Set<String> = [],
+        flagDetectorTimeouts: Bool = false,
+        sensitiveMethods: [SensitiveMethod] = [],
+        debuggerDenyAttachEnabled: Bool = false,
+        installSourceCheckEnabled: Bool = false,
+        allowedInstallSources: Set<InstallSource> = [.appStore, .testFlight],
+        decryptedAppCheckEnabled: Bool = false,
+        automationDetectionEnabled: Bool = false,
+        rwxMemoryCheckEnabled: Bool = false,
+        expectedBundleID: String? = nil,
+        lockdownModeDetectionEnabled: Bool = false,
+        clockRollbackDetectionEnabled: Bool = false,
+        secureEnclaveCheckEnabled: Bool = false,
+        deviceChangeDetectionEnabled: Bool = false
     ) {
         self.jailbreakCheckEnabled = jailbreakCheckEnabled
         self.debuggerCheckEnabled = debuggerCheckEnabled
@@ -104,6 +132,20 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.privacy = privacy
         self.jailbreakForkCheckEnabled = jailbreakForkCheckEnabled
         self.enforceInDebugBuilds = enforceInDebugBuilds
+        self.ignoredChecks = ignoredChecks
+        self.flagDetectorTimeouts = flagDetectorTimeouts
+        self.sensitiveMethods = sensitiveMethods
+        self.debuggerDenyAttachEnabled = debuggerDenyAttachEnabled
+        self.installSourceCheckEnabled = installSourceCheckEnabled
+        self.allowedInstallSources = allowedInstallSources
+        self.decryptedAppCheckEnabled = decryptedAppCheckEnabled
+        self.automationDetectionEnabled = automationDetectionEnabled
+        self.rwxMemoryCheckEnabled = rwxMemoryCheckEnabled
+        self.expectedBundleID = expectedBundleID
+        self.lockdownModeDetectionEnabled = lockdownModeDetectionEnabled
+        self.clockRollbackDetectionEnabled = clockRollbackDetectionEnabled
+        self.secureEnclaveCheckEnabled = secureEnclaveCheckEnabled
+        self.deviceChangeDetectionEnabled = deviceChangeDetectionEnabled
     }
     
     // MARK: - Presets
@@ -146,7 +188,15 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         externalDisplayDetectionEnabled: true,
         keyboardExtensionDetectionEnabled: true,
         jailbreakForkCheckEnabled: true,
-        enforceInDebugBuilds: true
+        enforceInDebugBuilds: true,
+        installSourceCheckEnabled: true,
+        decryptedAppCheckEnabled: true,
+        automationDetectionEnabled: true,
+        rwxMemoryCheckEnabled: true,
+        lockdownModeDetectionEnabled: true,
+        clockRollbackDetectionEnabled: true,
+        secureEnclaveCheckEnabled: true,
+        deviceChangeDetectionEnabled: true
     )
     
     public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
@@ -355,6 +405,90 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         return config
     }
     
+    public func withFlagDetectorTimeouts(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.flagDetectorTimeouts = enabled
+        return config
+    }
+
+    public func withSensitiveMethods(_ methods: [SensitiveMethod]) -> DeviceSecurityConfiguration {
+        var config = self
+        config.sensitiveMethods = methods
+        return config
+    }
+
+    public func withDebuggerDenyAttach(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.debuggerDenyAttachEnabled = enabled
+        return config
+    }
+
+    public func withAutomationDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.automationDetectionEnabled = enabled
+        return config
+    }
+
+    public func withRWXMemoryCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.rwxMemoryCheckEnabled = enabled
+        return config
+    }
+
+    public func withDecryptedAppCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.decryptedAppCheckEnabled = enabled
+        return config
+    }
+
+    public func withAllowedInstallSources(_ sources: Set<InstallSource>) -> DeviceSecurityConfiguration {
+        var config = self
+        config.allowedInstallSources = sources
+        return config
+    }
+
+    public func withExpectedBundleID(_ bundleID: String?) -> DeviceSecurityConfiguration {
+        var config = self
+        config.expectedBundleID = bundleID
+        return config
+    }
+
+    public func withInstallSourceCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.installSourceCheckEnabled = enabled
+        return config
+    }
+
+    public func withLockdownModeDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.lockdownModeDetectionEnabled = enabled
+        return config
+    }
+
+    public func withSecureEnclaveCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.secureEnclaveCheckEnabled = enabled
+        return config
+    }
+
+    public func withDeviceChangeDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.deviceChangeDetectionEnabled = enabled
+        return config
+    }
+
+    public func withClockRollbackDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
+        var config = self
+        config.clockRollbackDetectionEnabled = enabled
+        return config
+    }
+
+    public func withIgnoredChecks(_ checks: Set<String>) -> DeviceSecurityConfiguration {
+        var config = self
+        config.ignoredChecks = checks
+        return config
+    }
+
     public func withDebugBuildEnforcement(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.enforceInDebugBuilds = enabled

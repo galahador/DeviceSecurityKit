@@ -17,32 +17,76 @@ internal struct DSKIntegrityChecker {
     // MARK: - Public
 
     internal static func isDSKCompromised() -> Bool {
-        return checkCriticalIMPs() || checkSectionChecksums() || checkFunctionPrologues()
+        return checkCriticalIMPs() || checkSectionChecksums() || checkFunctionPrologues() || checkInlineHooks()
     }
 
-    private static func criticalFunctionPointers() -> [UnsafeRawPointer] {
-#if !targetEnvironment(simulator)
+    internal static func allCriticalFunctionPointers() -> [UnsafeRawPointer] {
         return [
             FunctionAddress.of(JailbreakDetector.isJailbroken as () -> Bool),
+            FunctionAddress.of(JailbreakDetector.getDetectionDetails as (Bool) -> [String]),
             FunctionAddress.of(DebuggerDetector.isDebuggerAttached as () -> Bool),
+            FunctionAddress.of(DebuggerDetector.triggeredMethods as (Bool, Bool) -> [String]),
             FunctionAddress.of(FridaDetector.isFridaDetected as (Bool, [UInt16]?) -> Bool),
+            FunctionAddress.of(FridaDetector.collectEvidence as (Bool, [UInt16]?) -> [String]),
             FunctionAddress.of(HookDetector.isFunctionHooked as () -> Bool),
+            FunctionAddress.of(HookDetector.collectEvidence as () -> [String]),
             FunctionAddress.of(SwizzlingDetector.isSwizzled as () -> Bool),
+            FunctionAddress.of(SensitiveMethodDetector.collectEvidence as ([SensitiveMethod]) -> [String]),
             FunctionAddress.of(CertificatePinningDetector.isPinningBypassed as () -> Bool),
             FunctionAddress.of(ReverseEngineeringDetector.isReverseEngineered as () -> Bool),
             FunctionAddress.of(EmulatorDetector.isEmulator as () -> Bool),
+            FunctionAddress.of(EmulatorDetector.detectEmulator as () -> EmulatorDetector.DetectionResult),
             FunctionAddress.of(AttestationDetector.isAttestationFailed as () -> Bool),
             FunctionAddress.of(AppIntegrityDetector.isIntegrityCompromised as (String?) -> Bool),
             FunctionAddress.of(VPNProxyDetector.isVPNActive as ([String]) -> Bool),
             FunctionAddress.of(VPNProxyDetector.isProxyActive as () -> Bool),
             FunctionAddress.of(RepackagingDetector.isRepackaged as (String?) -> Bool),
             FunctionAddress.of(DylibInjectionDetector.isDylibInjected as () -> Bool),
+            FunctionAddress.of(DylibInjectionDetector.collectEvidence as () -> [String]),
             FunctionAddress.of(ScreenshotDetector.wasScreenshotTaken as () -> Bool),
             FunctionAddress.of(ProxyConfigurationChecker.isProxyConfigured as () -> Bool),
+            FunctionAddress.of(MDMDetector.collectEvidence as () -> [String]),
+            FunctionAddress.of(InstallSourceDetector.collectEvidence as (Set<InstallSource>) -> [String]?),
+            FunctionAddress.of(LockdownModeDetector.collectEvidence as () -> [String]?),
+            FunctionAddress.of(ClockRollbackDetector.collectEvidence as (UserDefaults, TimeInterval, TimeInterval) -> [String]?),
+            FunctionAddress.of(ConfidenceEngine.score as (SecurityThreat, [String]) -> Double),
+            FunctionAddress.of(ConfidenceEngine.score as (SecurityThreat, [String], ConfidencePolicy) -> Double),
+            FunctionAddress.of(RiskEngine.assess as (SecurityResult, RiskContext) -> RiskAssessment),
+            FunctionAddress.of(RiskEngine.decide as (SecurityResult, DecisionPolicy, RiskContext) -> SecurityDecision),
+            FunctionAddress.of(DSKIntegrityChecker.isDSKCompromised as () -> Bool)
         ]
+    }
+
+    private static func criticalFunctionPointers() -> [UnsafeRawPointer] {
+#if !targetEnvironment(simulator)
+        return allCriticalFunctionPointers()
 #else
         return []
 #endif
+    }
+
+    static func hasTrampolineSignature(_ words: [UInt32]) -> Bool {
+        guard words.count >= 2 else { return false }
+        for index in 0..<(words.count - 1) {
+            let load = words[index]
+            let register = load & 0x1F
+            guard load & 0xFF00_0000 == 0x5800_0000, register == 16 || register == 17 else { continue }
+            if words[index + 1] == 0xD61F_0000 | (register << 5) { return true }
+        }
+        return false
+    }
+
+    private static func checkInlineHooks() -> Bool {
+#if arch(arm64) && !targetEnvironment(simulator)
+        for function in criticalFunctionPointers() {
+            let words = (0..<4).map { function.load(fromByteOffset: $0 * 4, as: UInt32.self) }
+            if hasTrampolineSignature(words) {
+                logger.warning("DSK integrity: detector function starts with an inline-hook trampoline")
+                return true
+            }
+        }
+#endif
+        return false
     }
 
     private static func checkCriticalIMPs() -> Bool {

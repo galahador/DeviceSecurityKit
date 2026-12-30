@@ -25,6 +25,10 @@ final class FridaDetector {
         o.reveal([0x16, 0xD4, 0x14, 0x33, 0x0B, 0xAC, 0xBC, 0x5A, 0x22, 0xBB, 0x4F, 0xBB, 0x98, 0x6C, 0x51, 0xFF, 0x13, 0x0F, 0x28, 0xAA]),          // frida_agent_main
         o.reveal([0xE9, 0xFB, 0xAB, 0xCB, 0x3B, 0x09, 0xBB, 0xDF, 0x13, 0x90, 0x6C, 0xAE, 0x89, 0xC0, 0x8F, 0x9E, 0x73, 0x21, 0x3A, 0x07, 0x42])     // gum_init_embedded
     ]
+    private static let fridaThreadNames = [
+        o.reveal([0x24, 0x40, 0x42, 0xA4, 0x2B, 0x6B, 0x3B, 0x7F, 0x04, 0x97, 0x2A, 0x68, 0x4D, 0xCA, 0x70]),
+        o.reveal([0x3B, 0x0F, 0x29, 0x8E, 0x45, 0xE7, 0x2E, 0x38, 0x5E, 0xA4, 0x02, 0xDB, 0x41, 0xC7])
+    ]
     private static let gadgetDylibName = o.reveal([0x5C, 0xCA, 0x21, 0x9A, 0x1A, 0x55, 0xE9, 0xC7, 0x03, 0xFE, 0xCA, 0x95, 0x4D, 0x5D, 0x92, 0x60, 0xFF, 0xE1, 0x22, 0x53, 0x1F])
     private static let gadgetMarkers = [
         o.reveal([0x75, 0x09, 0x1F, 0x37, 0x4A, 0xD5, 0xDA, 0xF7, 0x25, 0x0E, 0x64, 0x5F, 0x94]),                      // libgadget
@@ -50,6 +54,7 @@ final class FridaDetector {
             || checkFridaSymbols()
             || checkGadgetArtifacts(images)
             || checkFridaGadgetDylibSignature(images)
+            || !fridaThreadEvidence().isEmpty
             || checkFridaServerFilesystemArtifacts()
             || (portScanEnabled && checkFridaPort(ports: ports ?? defaultPorts))
     }
@@ -81,6 +86,8 @@ final class FridaDetector {
             }
         }
 
+        evidence.append(contentsOf: fridaThreadEvidence())
+
         if checkFridaGadgetDylibSignature(images) {
             evidence.append("fridaGadgetDylibSignature")
         }
@@ -94,6 +101,40 @@ final class FridaDetector {
         }
 
         return evidence
+    }
+
+    static func isFridaThreadName(_ name: String) -> Bool {
+        fridaThreadNames.contains { name.contains($0) }
+    }
+
+    static func fridaThreadEvidence() -> [String] {
+#if targetEnvironment(simulator)
+        return []
+#else
+        var threads: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &threads, &count) == KERN_SUCCESS, let threads else { return [] }
+        defer {
+            for index in 0..<Int(count) { mach_port_deallocate(mach_task_self_, threads[index]) }
+            vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: threads)), vm_size_t(Int(count) * MemoryLayout<thread_t>.size))
+        }
+        var evidence: [String] = []
+        for index in 0..<Int(count) {
+            var info = thread_extended_info()
+            var infoCount = mach_msg_type_number_t(MemoryLayout<thread_extended_info>.size / MemoryLayout<integer_t>.size)
+            let result = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: Int(infoCount)) {
+                    thread_info(threads[index], thread_flavor_t(THREAD_EXTENDED_INFO), $0, &infoCount)
+                }
+            }
+            guard result == KERN_SUCCESS else { continue }
+            let name = withUnsafeBytes(of: &info.pth_name) { raw in
+                String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if isFridaThreadName(name) { evidence.append("fridaThread(\"\(name)\")") }
+        }
+        return evidence
+#endif
     }
 
     // MARK: - Private

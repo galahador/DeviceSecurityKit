@@ -35,31 +35,21 @@ final class ReverseEngineeringDetector {
     
     // MARK: - Private
     private static func checkSuspiciousLibraries() -> Bool {
-        for libraryName in reverseEngineeringListsOptions.suspiciousLibraries {
-            if checkIfLibraryLoaded(libraryName) {
-                return true
-            }
-        }
-        
-        return false
+        let libraries = reverseEngineeringListsOptions.suspiciousLibraries.map { $0.lowercased() }
+        return isAnyLibraryLoaded(libraries, in: loadedImageNames())
     }
-    
-    private static func checkIfLibraryLoaded(_ libraryName: String) -> Bool {
-        let maxImages = _dyld_image_count()
-        
-        for i in 0..<maxImages {
-            guard let imageName = _dyld_get_image_name(i) else { continue }
-            if i == 0 { continue }
+
+    static func isAnyLibraryLoaded(_ libraries: [String], in imageNames: [String]) -> Bool {
+        libraries.contains { library in imageNames.contains { $0.contains(library) } }
+    }
+
+    private static func loadedImageNames() -> [String] {
+        (1..<max(1, _dyld_image_count())).compactMap { index in
+            guard let imageName = _dyld_get_image_name(index) else { return nil }
             let rawName = String(cString: imageName)
-            if rawName.hasPrefix(Constants.systemLibraryPrefix) { continue }
-            let name = SystemImageValidator.shared.pathRelativeToAppBundle(rawName) ?? rawName
-            
-            if name.lowercased().contains(libraryName.lowercased()) {
-                return true
-            }
+            if rawName.hasPrefix(Constants.systemLibraryPrefix) { return nil }
+            return (SystemImageValidator.shared.pathRelativeToAppBundle(rawName) ?? rawName).lowercased()
         }
-        
-        return false
     }
     
     private static func checkEnvironmentVariables() -> Bool {

@@ -6,7 +6,21 @@
 //
 
 import XCTest
+import MachO
 @testable import DeviceSecurityKit
+
+extension XCTestCase {
+    func checkOffMain(_ monitor: SecurityMonitor) -> SecurityResult {
+        let done = expectation(description: "check")
+        var result = SecurityResult()
+        DispatchQueue.global().async {
+            result = monitor.performCheck()
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 10)
+        return result
+    }
+}
 
 final class InjectionTests: XCTestCase {
 
@@ -48,10 +62,171 @@ final class InjectionTests: XCTestCase {
         let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.2)
         let monitor = SecurityMonitor(configuration: config, detectors: [SlowAfterFirstDetector()])
         monitor.checkCoalescingWindow = 0
-        _ = monitor.performCheck()
-        _ = monitor.performCheck()
-        _ = monitor.performCheck()
+        _ = checkOffMain(monitor)
+        _ = checkOffMain(monitor)
+        _ = checkOffMain(monitor)
         XCTAssertEqual(monitor.threatHistory.filter { $0.threat == .mdmDetected }.count, 1)
         XCTAssertTrue(monitor.currentThreats.contains(.mdmDetected))
+    }
+
+    func testIgnoredCheckRemovesOnlyThatEvidence() {
+        let detector = StubDetector(threat: .jailbreak, evidence: ["suspiciousPath(\"/x\")", "urlSchemeResponds(\"a://\")"])
+        let config = DeviceSecurityConfiguration.disabled.withIgnoredChecks(["suspiciousPath"])
+        let result = SecurityMonitor(configuration: config, detectors: [detector]).performCheck()
+        XCTAssertEqual(result.evidence[.jailbreak], ["urlSchemeResponds(\"a://\")"])
+    }
+
+    func testIgnoringEveryCheckClearsTheThreat() {
+        let detector = StubDetector(threat: .jailbreak, evidence: ["suspiciousPath(\"/x\")"])
+        let config = DeviceSecurityConfiguration.disabled.withIgnoredChecks(["suspiciousPath"])
+        XCTAssertTrue(SecurityMonitor(configuration: config, detectors: [detector]).performCheck().threats.isEmpty)
+    }
+}
+
+final class SelfProtectionTests: XCTestCase {
+
+    func testTrampolineSignature_detectsLoadThenBranchOnX16AndX17() {
+        XCTAssertTrue(DSKIntegrityChecker.hasTrampolineSignature([0x5800_0050, 0xD61F_0200, 0, 0]))
+        XCTAssertTrue(DSKIntegrityChecker.hasTrampolineSignature([0xD503_201F, 0x5800_0051, 0xD61F_0220, 0]))
+    }
+
+    func testTrampolineSignature_ignoresOrdinaryPrologue() {
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([0xA9BF_7BFD, 0x9100_03FD, 0xD503_201F, 0xD65F_03C0]))
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([0x5800_0050, 0xD61F_0220, 0, 0]))
+        XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature([]))
+    }
+
+    func testCriticalFunctions_allResolveAndNoneStartWithTrampoline() {
+        let pointers = DSKIntegrityChecker.allCriticalFunctionPointers()
+        XCTAssertGreaterThan(pointers.count, 25)
+        for pointer in pointers {
+            var info = Dl_info()
+            XCTAssertNotEqual(dladdr(pointer, &info), 0)
+            let words = (0..<4).map { pointer.load(fromByteOffset: $0 * 4, as: UInt32.self) }
+            XCTAssertFalse(DSKIntegrityChecker.hasTrampolineSignature(words))
+        }
+    }
+}
+
+final class SensitiveMethodTests: XCTestCase {
+
+    @objc(DSKSensitiveProbe) private final class Probe: NSObject {
+        @objc func secret() -> Bool { true }
+        @objc class func classSecret() -> Bool { true }
+    }
+
+    override func setUp() {
+        super.setUp()
+        SensitiveMethodDetector.resetBaseline()
+    }
+
+    func testBaseline_firstSightRecordsAndLaterChangeIsReported() {
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 100))
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 100))
+        XCTAssertTrue(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.b", address: 200))
+        XCTAssertFalse(SensitiveMethodDetector.hasChangedSinceBaseline(label: "-A.other", address: 200))
+    }
+
+    func testCollectEvidence_replacedImplementationIsReportedEvenInTrustedImage() {
+        let image = Bundle(for: Self.self).executablePath.map { ($0 as NSString).lastPathComponent } ?? "xctest"
+        let method = SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret", allowedImages: [image])
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence([method]).isEmpty)
+        guard let cls = NSClassFromString("DSKSensitiveProbe"),
+              let original = class_getInstanceMethod(cls, NSSelectorFromString("secret")) else { return XCTFail() }
+        let originalIMP = method_getImplementation(original)
+        let replacement: @convention(block) (AnyObject) -> Bool = { _ in false }
+        method_setImplementation(original, imp_implementationWithBlock(replacement))
+        defer { method_setImplementation(original, originalIMP) }
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence([method]).contains { $0.hasPrefix("sensitiveMethodChanged") })
+    }
+
+    func testIsHooked_unresolvedImageIsHooked() {
+        XCTAssertTrue(SensitiveMethodDetector.isHooked(imagePath: nil, appExecutable: "/app", allowedImages: []))
+    }
+
+    func testIsHooked_systemAndAppImagesAreTrusted() {
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/usr/lib/libobjc.A.dylib", appExecutable: "/app", allowedImages: []))
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/app", appExecutable: "/app", allowedImages: []))
+    }
+
+    func testIsHooked_foreignImageNeedsAllowlist() {
+        XCTAssertTrue(SensitiveMethodDetector.isHooked(imagePath: "/var/jb/tweak.dylib", appExecutable: "/app", allowedImages: []))
+        XCTAssertFalse(SensitiveMethodDetector.isHooked(imagePath: "/var/jb/tweak.dylib", appExecutable: "/app", allowedImages: ["tweak.dylib"]))
+    }
+
+    func testCollectEvidence_systemMethodIsClean() {
+        let methods = [SensitiveMethod(className: "NSString", selector: "uppercaseString")]
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(methods).isEmpty)
+    }
+
+    func testCollectEvidence_methodFromUnlistedImageIsReportedUntilAllowed() {
+        let strict = [SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret"),
+                      SensitiveMethod(className: "DSKSensitiveProbe", selector: "classSecret", isClassMethod: true)]
+        XCTAssertEqual(SensitiveMethodDetector.collectEvidence(strict).count, 2)
+        let image = Bundle(for: Self.self).executablePath.map { ($0 as NSString).lastPathComponent } ?? "xctest"
+        let allowed = strict.map { SensitiveMethod(className: $0.className, selector: $0.selector, isClassMethod: $0.isClassMethod, allowedImages: [image]) }
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(allowed).isEmpty)
+    }
+
+    func testCollectEvidence_unknownClassOrSelectorIsIgnored() {
+        let methods = [SensitiveMethod(className: "NoSuchClassAnywhere", selector: "x"),
+                       SensitiveMethod(className: "NSString", selector: "noSuchSelector")]
+        XCTAssertTrue(SensitiveMethodDetector.collectEvidence(methods).isEmpty)
+    }
+
+    func testMonitorReportsSensitiveMethodAsSwizzling() {
+        let config = DeviceSecurityConfiguration.disabled
+            .withSwizzlingDetection(true)
+            .withSensitiveMethods([SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret")])
+        let result = SecurityMonitor(configuration: config).performCheck()
+        XCTAssertTrue(result.evidence(for: .methodSwizzling).contains { $0.hasPrefix("sensitiveMethodHooked") })
+    }
+}
+
+final class TimeoutAndDopamineTests: XCTestCase {
+
+    private struct Sleeper: Detector {
+        let threat = SecurityThreat.fridaDetected
+        func run() -> [String]? { Thread.sleep(forTimeInterval: 0.6); return nil }
+    }
+
+    func testStalledDetectorIsInvisibleByDefault() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1)
+        let result = checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()]))
+        XCTAssertTrue(result.threats.isEmpty)
+    }
+
+    func testStalledDetectorIsFlaggedWhenEnabled() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1).withFlagDetectorTimeouts(true)
+        let result = checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()]))
+        XCTAssertEqual(result.threats, [.fridaDetected])
+        XCTAssertEqual(result.evidence(for: .fridaDetected), ["detectorTimedOut"])
+    }
+
+    func testStalledDetectorCanBeIgnored() {
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.1)
+            .withFlagDetectorTimeouts(true).withIgnoredChecks(["detectorTimedOut"])
+        XCTAssertTrue(checkOffMain(SecurityMonitor(configuration: config, detectors: [Sleeper()])).threats.isEmpty)
+    }
+
+    func testDopamineMarker_matchesOnlyDOPAPrefixOfSixteenBytes() {
+        let marker = Data("DOPA".utf8) + Data(repeating: 7, count: 12)
+        XCTAssertTrue(DopamineDetector.isDopamineUUID(marker))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(Data(repeating: 7, count: 16)))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(Data("DOPA".utf8)))
+        XCTAssertFalse(DopamineDetector.isDopamineUUID(nil))
+    }
+
+    func testDopamineEvidence_isEmptyOnAStockProcess() {
+        XCTAssertTrue(DopamineDetector.collectEvidence().isEmpty)
+    }
+
+    func testDopamineUUIDParser_readsUUIDFromSelfImageHeader() {
+        var info = Dl_info()
+        XCTAssertNotEqual(dladdr(FunctionAddress.of(DopamineDetector.collectEvidence as () -> [String]), &info), 0)
+        guard let base = info.dli_fbase else { return XCTFail() }
+        let header = base.assumingMemoryBound(to: mach_header_64.self).pointee
+        let uuid = DopamineDetector.uuid(inHeaderOfSize: MemoryLayout<mach_header_64>.size + Int(header.sizeofcmds), header: base)
+        XCTAssertEqual(uuid?.count, 16)
     }
 }

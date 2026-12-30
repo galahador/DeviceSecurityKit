@@ -29,6 +29,12 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     case clipboardExfiltration
     case externalDisplayConnected
     case thirdPartyKeyboardActive
+    case untrustedInstall
+    case lockdownMode
+    case clockRollback
+    case missingSecureEnclave
+    case deviceChanged
+    case automationDetected
 
     @available(*, deprecated, message: "Use an empty threats array instead of .noThreat")
     case noThreat
@@ -39,7 +45,9 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             .screenRecording, .hooked, .pinningBypassed, .vpnDetected, .proxyDetected,
             .methodSwizzling, .fridaDetected, .attestationFailed, .dskTampered,
             .repackaged, .screenshotTaken, .dylibInjection, .mdmDetected, .clipboardExfiltration,
-            .externalDisplayConnected, .thirdPartyKeyboardActive
+            .externalDisplayConnected, .thirdPartyKeyboardActive,
+            .untrustedInstall, .lockdownMode, .clockRollback,
+            .missingSecureEnclave, .deviceChanged, .automationDetected
         ]
         if let legacy = SecurityThreat(rawValue: "noThreat") {
             cases.append(legacy)
@@ -91,6 +99,18 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
             return String(localized: "An external display is connected — possible screen mirroring", bundle: .module)
         case .thirdPartyKeyboardActive:
             return String(localized: "A third-party keyboard is active on a sensitive field", bundle: .module)
+        case .untrustedInstall:
+            return String(localized: "App was not installed from the App Store or TestFlight", bundle: .module)
+        case .lockdownMode:
+            return String(localized: "Lockdown Mode is enabled", bundle: .module)
+        case .clockRollback:
+            return String(localized: "Device clock was changed", bundle: .module)
+        case .missingSecureEnclave:
+            return String(localized: "Secure Enclave is not available on this device", bundle: .module)
+        case .deviceChanged:
+            return String(localized: "App data was moved from another device", bundle: .module)
+        case .automationDetected:
+            return String(localized: "UI automation framework detected", bundle: .module)
         case .noThreat:
             return String(localized: "App is Secure", bundle: .module)
         }
@@ -99,11 +119,12 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
     public var isPersistent: Bool {
         switch self {
         case .jailbreak, .debugger, .emulator, .reverseEngineering, .appIntegrity,
-             .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
+             .untrustedInstall, .missingSecureEnclave, .automationDetected, .hooked, .pinningBypassed, .methodSwizzling, .fridaDetected,
              .attestationFailed, .dskTampered, .repackaged, .dylibInjection:
             return true
         case .screenRecording, .vpnDetected, .proxyDetected, .screenshotTaken, .mdmDetected,
-             .clipboardExfiltration, .externalDisplayConnected, .thirdPartyKeyboardActive, .noThreat:
+             .clipboardExfiltration, .externalDisplayConnected, .thirdPartyKeyboardActive,
+             .lockdownMode, .clockRollback, .deviceChanged, .noThreat:
             return false
         }
     }
@@ -151,6 +172,10 @@ public enum SecurityThreat: String, CaseIterable, Codable, Equatable, Sendable {
         case .externalDisplayConnected:
             return .medium
         case .thirdPartyKeyboardActive:
+            return .medium
+        case .untrustedInstall, .lockdownMode, .clockRollback, .deviceChanged:
+            return .low
+        case .missingSecureEnclave, .automationDetected:
             return .medium
         case .noThreat:
             return .normal

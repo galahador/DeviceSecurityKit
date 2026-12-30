@@ -119,6 +119,14 @@ extension DSK {
         launchState.withLock { $0.riskContext }
     }
 
+    public func decision(policy: DecisionPolicy = .standard) -> SecurityDecision {
+        performCheck().decision(policy: policy, context: currentRiskContext)
+    }
+
+    public func integrityAnchors() -> IntegrityAnchors {
+        IntegrityAnchors.current()
+    }
+
     public func riskAssessment(for result: SecurityResult? = nil) -> RiskAssessment {
         (result ?? performCheck()).assessRisk(context: currentRiskContext)
     }
