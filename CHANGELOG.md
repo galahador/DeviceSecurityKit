@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- `SecurityMonitor(configuration:detectors:storageNamespace:)` keeps a monitor's persisted threat history in its own keychain item, so several instances do not overwrite each other.
 - `optInChecks`, `isEnabled(_:)` and `withCheck(_:_:)`: opt-in signals are enabled by threat instead of by one config field each. Mark a catalog row `optIn: true` and `.all` enables it.
 - `SecurityThreat.custom(_:severity:isPersistent:description:)` registers an app-defined threat for use with injected detectors.
 - Documentation site under `docs/` (GitHub Pages, just-the-docs theme); the README now keeps only the feature list and a short quick start.
@@ -51,6 +52,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Removed the macOS platform and the `dsk-scan` executable product.
 
 ### Fixed
+- Stopping or deallocating one `SecurityMonitor` no longer switches off the screenshot, clipboard, external-display and keyboard observers another monitor still needs; observers are now reference counted.
+- Creating a `SecurityMonitor` with `attestationPersistenceEnabled` off no longer turns attestation persistence off for the whole process.
 - False positives on stock iOS from `/Library/LaunchDaemons` and the `apple-magnifier://` scheme.
 
 ## [1.0.8]

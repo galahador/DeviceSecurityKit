@@ -38,6 +38,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var lastPersistDate = Date.distantPast
 
         var lastDetectorDiagnostics: [String: DetectorDiagnostic] = [:]
+        var heldObservers: Set<String> = []
 
         var currentInterval: TimeInterval = 60.0
         var minInterval: TimeInterval = 5.0
@@ -94,6 +95,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     let state: LockedState<State>
     internal let customDetectors: [any Detector]?
+    let historyStore: ThreatHistoryStore
     let runningDetectors = LockedState<Set<String>>([])
     let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
 
@@ -172,8 +174,8 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
         pending?.cancel()
         if persistenceEnabled {
-            Self.persistenceQueue.async {
-                ThreatHistoryStore.shared.clear()
+            Self.persistenceQueue.async { [historyStore] in
+                historyStore.clear()
             }
         }
     }
@@ -189,7 +191,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
                     s.lastPersistDate = Date()
                     return s.threatHistory
                 }
-                ThreatHistoryStore.shared.save(history)
+                historyStore.save(history)
             }
             s.pendingPersist = item
             return (item, max(0, Self.persistMinInterval - Date().timeIntervalSince(s.lastPersistDate)))
@@ -199,17 +201,20 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     // MARK: - Initialization
 
-    public init(configuration: DeviceSecurityConfiguration = .default, detectors: [any Detector]? = nil) {
+    public init(configuration: DeviceSecurityConfiguration = .default,
+                detectors: [any Detector]? = nil,
+                storageNamespace: String? = nil) {
         customDetectors = detectors
+        historyStore = ThreatHistoryStore(namespace: storageNamespace)
         var initial = State(configuration: configuration)
         DSKIntegrityChecker.captureBaseline()
         if configuration.threatHistoryPersistenceEnabled {
-            initial.threatHistory = ThreatHistoryStore.shared.load()
+            initial.threatHistory = historyStore.load()
             initial.trimHistory()
         }
         let pruned = initial.enforcePrivacyOnHistory()
         state = LockedState(initial)
-        AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
+        if configuration.attestationPersistenceEnabled { AttestationDetector.persistenceEnabled = true }
         if pruned && configuration.threatHistoryPersistenceEnabled { schedulePersist() }
     }
 
@@ -220,11 +225,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     // MARK: - Configuration
 
     public func configure(_ configuration: DeviceSecurityConfiguration) {
-        let (shouldLoadPersisted, previous, monitoring) = state.withLock { s -> (Bool, DeviceSecurityConfiguration, Bool) in
+        let (shouldLoadPersisted, monitoring) = state.withLock { s -> (Bool, Bool) in
             let previous = s.configuration
             s.configuration = configuration
             let load = configuration.threatHistoryPersistenceEnabled && !previous.threatHistoryPersistenceEnabled && s.threatHistory.isEmpty
-            return (load, previous, s.isMonitoring)
+            return (load, s.isMonitoring)
         }
         checkLock.lock()
         _cacheEpoch += 1
@@ -232,7 +237,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         _lastCheckTime = nil
         checkLock.unlock()
         if shouldLoadPersisted {
-            let persisted = ThreatHistoryStore.shared.load()
+            let persisted = historyStore.load()
             if !persisted.isEmpty {
                 state.withLock {
                     $0.threatHistory = persisted
@@ -245,23 +250,9 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         AttestationDetector.persistenceEnabled = configuration.attestationPersistenceEnabled
 
         if monitoring {
-            syncObservers(from: previous, to: configuration)
+            syncObservers(to: configuration)
             timerQueue.async { [weak self] in self?.runChecks() }
         }
-    }
-
-    func syncObservers(from previous: DeviceSecurityConfiguration?, to cfg: DeviceSecurityConfiguration) {
-        if cfg.screenshotDetectionEnabled { ScreenshotDetector.startObserving() }
-        else if previous?.screenshotDetectionEnabled == true { ScreenshotDetector.stopObserving() }
-
-        if cfg.clipboardMonitoringEnabled { ClipboardMonitor.startObserving() }
-        else if previous?.clipboardMonitoringEnabled == true { ClipboardMonitor.stopObserving() }
-
-        if cfg.externalDisplayDetectionEnabled { ExternalDisplayDetector.startObserving() }
-        else if previous?.externalDisplayDetectionEnabled == true { ExternalDisplayDetector.stopObserving() }
-
-        if cfg.keyboardExtensionDetectionEnabled { KeyboardExtensionMonitor.startObserving() }
-        else if previous?.keyboardExtensionDetectionEnabled == true { KeyboardExtensionMonitor.stopObserving() }
     }
 
     public func currentConfiguration() -> DeviceSecurityConfiguration {
@@ -408,7 +399,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         }
 #endif
 
-        syncObservers(from: nil, to: cfg)
+        syncObservers(to: cfg)
 
         timerQueue.async { [weak self] in
             guard let self else { return }
@@ -428,10 +419,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             return timer
         }
         timer?.cancel()
-        ScreenshotDetector.stopObserving()
-        ClipboardMonitor.stopObserving()
-        ExternalDisplayDetector.stopObserving()
-        KeyboardExtensionMonitor.stopObserving()
+        syncObservers(to: nil)
     }
 
 }
