@@ -1,3 +1,8 @@
+---
+title: Validation
+nav_order: 90
+---
+
 # Validating DSK on a device
 
 `DSK.shared.validationReport()` runs one fresh check and returns, for every detector, whether it was enabled, whether it fired, the evidence it produced, how long it took and whether it timed out. `report.text` prints it, `report.firedChecks` lists `threat.check` names (for example `jailbreak.suspiciousPath`) that you can pass to `ignoredChecks`, and `report.cleanDeviceViolations` lists threats that must not fire on a stock device.
