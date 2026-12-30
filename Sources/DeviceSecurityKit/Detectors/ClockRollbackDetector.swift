@@ -11,7 +11,7 @@ import Darwin
 internal enum ClockRollbackDetector {
 
     static let tolerance: TimeInterval = 120
-    private static let defaultsKey = "com.devicesecuritykit.clock.baseline"
+    private static let defaultsKey = "500827d8e22f"
 
     struct Baseline: Equatable {
         let wall: TimeInterval

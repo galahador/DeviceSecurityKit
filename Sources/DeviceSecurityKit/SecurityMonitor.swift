@@ -97,7 +97,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     internal let customDetectors: [any Detector]?
     let historyStore: ThreatHistoryStore
     let runningDetectors = LockedState<Set<String>>([])
-    let timerQueue = DispatchQueue(label: "com.devicesecuritykit.monitor", qos: .userInitiated)
+    let timerQueue = DispatchQueue(label: "1f7b589570a7", qos: .userInitiated)
 
     // MARK: - Public Properties
     public var status: SecurityStatus {

@@ -13,7 +13,7 @@ final class DSKU02 {
 
     private static let logger = SecurityLogger.security(subsystem: "DSKU02")
     private static let o = StringObfuscator.shared
-    private static let cacheQueue = DispatchQueue(label: "com.devicesecuritykit.frida.cache", attributes: .concurrent)
+    private static let cacheQueue = DispatchQueue(label: "c5add0ffc485", attributes: .concurrent)
     private static var _portCheckCache: (date: Date, result: Bool, processCount: Int)?
 
     public static var portCheckCacheInterval: TimeInterval = 5

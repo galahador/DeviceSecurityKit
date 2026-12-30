@@ -24,7 +24,7 @@ public final class AttestationDetector {
 
     private static let state = LockedState(State())
     private static let persistenceQueue = DispatchQueue(
-        label: "com.devicesecuritykit.attestation.persistence"
+        label: "da1ea4a0a32b"
     )
 
     public static var persistenceEnabled: Bool {

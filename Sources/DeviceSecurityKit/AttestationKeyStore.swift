@@ -17,7 +17,7 @@ internal struct AttestationKeyStore {
         internal let attested: Bool
     }
 
-    private let blob = KeychainBlob(service: "com.devicesecuritykit.attestation.key", account: "app-attest-key")
+    private let blob = KeychainBlob(service: "af6027d14f57", account: "app-attest-key")
 
     private init() {}
 

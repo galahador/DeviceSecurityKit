@@ -49,13 +49,13 @@ extension SecurityMonitor {
     static let logger = SecurityLogger.security(subsystem: "SecurityMonitor")
 
     static let detectorQueue = DispatchQueue(
-        label: "com.devicesecuritykit.monitor.detectors",
+        label: "7bbcf2e2e98b",
         qos: .userInitiated,
         attributes: .concurrent
     )
 
     static let persistenceQueue = DispatchQueue(
-        label: "com.devicesecuritykit.monitor.persistence",
+        label: "e41fe2356a72",
         qos: .utility
     )
 

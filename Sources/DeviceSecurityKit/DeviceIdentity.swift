@@ -70,8 +70,8 @@ internal enum KeychainLookup: Equatable {
 internal struct InstallIdentityStore {
 
     internal static let shared = InstallIdentityStore.keychain(
-        service: "com.devicesecuritykit.identity",
-        markerKey: "com.devicesecuritykit.identity.install-marker",
+        service: "ce021c6283a7",
+        markerKey: "3a28062c0165",
         defaults: .standard
     )
 
