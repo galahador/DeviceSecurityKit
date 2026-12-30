@@ -12,7 +12,7 @@ import MachO
 internal struct DSKIntegrityChecker {
 
     private static let logger = SecurityLogger.security(subsystem: "DSKIntegrityChecker")
-    private static let checksumQueue = DispatchQueue(label: "com.devicesecuritykit.integrity.checksum")
+    private static let checksumQueue = DispatchQueue(label: "3ef172bfa796")
 
     // MARK: - Public
 

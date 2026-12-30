@@ -13,7 +13,7 @@ final class DSKU07 {
 
     private struct Constants {
         static let loggerSubsystem = "DeviceSecurityKit"
-        static let cacheQueueLabel = "com.devicesecuritykit.emulator.cache"
+        static let cacheQueueLabel = "0bbda0b7a2e4"
 
         static let methodCompilationTarget = "targetEnvironment(simulator)"
         static let methodSimulatorPaths = "simulatorPaths"

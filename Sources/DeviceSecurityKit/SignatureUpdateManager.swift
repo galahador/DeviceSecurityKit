@@ -49,7 +49,7 @@ public final class SignatureUpdateManager: @unchecked Sendable {
     }
     
     private let stateQueue = DispatchQueue(
-        label: "com.devicesecuritykit.signatureupdate",
+        label: "4d6738483f42",
         attributes: .concurrent
     )
     
@@ -60,7 +60,7 @@ public final class SignatureUpdateManager: @unchecked Sendable {
         guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
             return nil
         }
-        return dir.appendingPathComponent("com.devicesecuritykit.signature-manifest.json")
+        return dir.appendingPathComponent("fca37cefa991")
     }()
     
     private static let maxManifestBytes = 1_048_576
