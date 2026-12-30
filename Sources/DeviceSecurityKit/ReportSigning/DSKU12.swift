@@ -1,5 +1,5 @@
 //
-//  DSKReportSigner.swift
+//  DSKU12.swift
 //  DeviceSecurityKit
 //
 
@@ -7,9 +7,9 @@ import CryptoKit
 import Foundation
 import Security
 
-public final class DSKReportSigner: DSKReportSigning, @unchecked Sendable {
+public final class DSKU12: DSKReportSigning, @unchecked Sendable {
     
-    public static let shared = DSKReportSigner()
+    public static let shared = DSKU12()
     
     private let keyQueue = DispatchQueue(label: "com.dsk.report-signer.key")
     private let keychainService = "com.dsk.signing"

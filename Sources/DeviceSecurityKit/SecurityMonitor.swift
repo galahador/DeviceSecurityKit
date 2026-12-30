@@ -385,7 +385,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         guard let cfg = started else { return }
 
         if cfg.debuggerCheckEnabled && cfg.debuggerDenyAttachEnabled {
-            DebuggerDetector.applyDenyAttach()
+            DSKU03.applyDenyAttach()
         }
 
         if BuildConfiguration.isDebug && !cfg.enforceInDebugBuilds && (cfg.debuggerCheckEnabled || cfg.emulatorCheckEnabled) {
@@ -394,7 +394,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
 #if !targetEnvironment(simulator)
         if cfg.jailbreakCheckEnabled,
-           let warning = JailbreakDetector.missingQueriedSchemesWarning(declared: Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) {
+           let warning = DSKU01.missingQueriedSchemesWarning(declared: Bundle.main.object(forInfoDictionaryKey: "LSApplicationQueriesSchemes") as? [String]) {
             Self.logger.warning(warning)
         }
 #endif

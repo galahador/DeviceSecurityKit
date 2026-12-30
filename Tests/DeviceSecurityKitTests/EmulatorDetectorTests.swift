@@ -14,13 +14,13 @@ final class EmulatorDetectorTests: XCTestCase {
 
     func testIsEmulator_simulator() {
         #if targetEnvironment(simulator)
-        XCTAssertTrue(EmulatorDetector.isEmulator(), "Simulator should be detected as emulator")
+        XCTAssertTrue(DSKU07.isEmulator(), "Simulator should be detected as emulator")
         #endif
     }
 
     func testDetectEmulator_simulator_returnsHighConfidence() {
         #if targetEnvironment(simulator)
-        let result = EmulatorDetector.detectEmulator()
+        let result = DSKU07.detectEmulator()
         XCTAssertTrue(result.isEmulator)
         XCTAssertEqual(result.confidence, 1.0, "Compile-time simulator check should yield full confidence")
         XCTAssertFalse(result.detectionMethods.isEmpty)
@@ -28,7 +28,7 @@ final class EmulatorDetectorTests: XCTestCase {
     }
 
     func testDetectEmulator_hasTimestamp() {
-        let result = EmulatorDetector.detectEmulator()
+        let result = DSKU07.detectEmulator()
         XCTAssertLessThanOrEqual(result.timestamp.timeIntervalSinceNow, 0)
         XCTAssertGreaterThan(result.timestamp.timeIntervalSinceNow, -5)
     }

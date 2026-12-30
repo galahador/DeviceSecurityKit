@@ -11,7 +11,7 @@ import XCTest
 final class HookDetectorTests: XCTestCase {
 
     func testNoHooksDetected_onCleanDevice() {
-        XCTAssertFalse(HookDetector.isFunctionHooked())
+        XCTAssertFalse(DSKU06.isFunctionHooked())
     }
 
     func testSecurityResult_isFunctionHooked() {

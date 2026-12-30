@@ -16,18 +16,18 @@ final class DebuggerDetectorTests: XCTestCase {
         #if DEBUG
         // In DEBUG builds, isDebuggerAttached() returns false to avoid
         // interfering with development workflows
-        XCTAssertFalse(DebuggerDetector.isDebuggerAttached())
+        XCTAssertFalse(DSKU03.isDebuggerAttached())
         #endif
     }
 
     func testGetDetectionResults_returnsExpectedKeys() {
-        let results = DebuggerDetector.getDetectionResults()
+        let results = DSKU03.getDetectionResults()
         // Should return a dictionary with known check keys
         XCTAssertFalse(results.isEmpty, "Detection results should have entries")
     }
 
     func testTriggeredMethods_matchesIsDebuggerAttached() {
-        XCTAssertEqual(DebuggerDetector.triggeredMethods().isEmpty, !DebuggerDetector.isDebuggerAttached())
+        XCTAssertEqual(DSKU03.triggeredMethods().isEmpty, !DSKU03.isDebuggerAttached())
     }
 
     // MARK: - SecurityResult Integration
@@ -65,12 +65,12 @@ final class DebuggerDetectorTests: XCTestCase {
 
 extension DebuggerDetectorTests {
     func testEnabledDebugRegisters_countsOnlyEnableBit() {
-        XCTAssertEqual(DebuggerDetector.enabledDebugRegisters(control: [0, 1, 0x1E5, 0x1E4, 3]), 3)
-        XCTAssertEqual(DebuggerDetector.enabledDebugRegisters(control: []), 0)
+        XCTAssertEqual(DSKU03.enabledDebugRegisters(control: [0, 1, 0x1E5, 0x1E4, 3]), 3)
+        XCTAssertEqual(DSKU03.enabledDebugRegisters(control: []), 0)
     }
 
     func testTriggeredMethods_withEnforcementHasNoPtraceUnlessDenyAttachIsOn() {
-        let without = DebuggerDetector.triggeredMethods(enforceInDebug: true, denyAttach: false)
+        let without = DSKU03.triggeredMethods(enforceInDebug: true, denyAttach: false)
         XCTAssertFalse(without.contains("ptrace"))
     }
 

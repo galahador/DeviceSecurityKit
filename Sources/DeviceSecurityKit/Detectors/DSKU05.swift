@@ -1,5 +1,5 @@
 //
-//  SwizzlingDetector.swift
+//  DSKU05.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -10,10 +10,10 @@ import Darwin
 import MachO
 import ObjectiveC
 
-final class SwizzlingDetector {
+final class DSKU05 {
 
     private struct Constants {
-        static let loggerSubsystem = "SwizzlingDetector"
+        static let loggerSubsystem = "DSKU05"
         static let textSegment = "__TEXT"
         static let swiftTypesSection = "__swift5_types"
         static let swiftProtocolsSection = "__swift5_proto"

@@ -1,5 +1,5 @@
 //
-//  DebuggerDetector.swift
+//  DSKU03.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -10,10 +10,10 @@ import Darwin
 import Darwin.C
 import MachO
 
-final class DebuggerDetector {
+final class DSKU03 {
 
     private struct Constants {
-        static let loggerSubsystem = "DebuggerDetector"
+        static let loggerSubsystem = "DSKU03"
 
         static let methodSysctl = "sysctl"
         static let methodPtrace = "ptrace"
