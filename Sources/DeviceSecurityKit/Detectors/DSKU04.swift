@@ -1,5 +1,5 @@
 //
-//  DylibInjectionDetector.swift
+//  DSKU04.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 30/05/2026.
@@ -9,10 +9,10 @@ import Foundation
 import Darwin
 import MachO
 
-final class DylibInjectionDetector {
+final class DSKU04 {
     
     private struct Constants {
-        static let loggerSubsystem = "DylibInjectionDetector"
+        static let loggerSubsystem = "DSKU04"
 
         static let envVarBytes: [UInt8] = [
             0xAA, 0xBB, 0xCC, 0xDD, 0xEA, 0x83, 0x22, 0xC2,

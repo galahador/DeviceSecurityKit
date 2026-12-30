@@ -16,7 +16,7 @@ final class ReverseEngineeringDetectorTests: XCTestCase {
         #if targetEnvironment(simulator)
         // Code integrity check is skipped in simulator; library/env checks
         // should not trigger on a clean environment
-        let result = ReverseEngineeringDetector.isReverseEngineered()
+        let result = DSKU08.isReverseEngineered()
         // Note: may return true if test runner loads instrumentation libraries
         _ = result
         #endif

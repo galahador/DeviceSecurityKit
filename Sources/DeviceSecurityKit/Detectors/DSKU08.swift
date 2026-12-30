@@ -1,5 +1,5 @@
 //
-//  ReverseEngineeringDetector.swift
+//  DSKU08.swift
 //  DeviceSecurityKit
 //
 //  Created by Petar Lemajic on 26/04/2026.
@@ -9,10 +9,10 @@ import Foundation
 import Darwin
 import MachO
 
-final class ReverseEngineeringDetector {
+final class DSKU08 {
 
     private struct Constants {
-        static let loggerSubsystem = "ReverseEngineeringDetector"
+        static let loggerSubsystem = "DSKU08"
         static let systemLibraryPrefix = "/System/Library/"
         static let dyldPrefix = "DYLD_"
 
