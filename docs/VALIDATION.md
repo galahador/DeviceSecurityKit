@@ -31,6 +31,7 @@ On a stock, non-jailbroken device running an App Store or TestFlight build, thes
 | `missingSecureEnclave` | `secureEnclaveUnavailable` | never on iOS 16 hardware |
 | `debugger` | `sysctl`, `parentProcess`, `environment`, `timing`, `breakpoint`, `hardwareBreakpoint`, `hardwareWatchpoint`, `exceptionPorts`, `ptrace` | only while a debugger is attached. Debug builds skip it. |
 | `untrustedInstall` | `installSource("...")` | not on App Store or TestFlight. Development, ad hoc, enterprise, TrollStore and sideloaded builds report it unless you allow their source. |
+| `automationDetected` | `automationImage`, `automationEnv`, `automationClass` | only when WebDriverAgent or XCTest is loaded. It fires under XCTest. |
 | `vpnDetected`, `proxyDetected`, `mdmDetected`, `lockdownMode`, `clockRollback`, `deviceChanged` | see the report | situational: they describe the user's setup, not an attack |
 | `screenRecording`, `screenshotTaken`, `externalDisplayConnected`, `clipboardExfiltration`, `thirdPartyKeyboardActive` | see the report | situational |
 

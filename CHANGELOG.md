@@ -44,6 +44,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - GitHub Actions CI that builds for iOS and runs the test suite on every pull request.
 
 ### Changed
+- `ValidationReport.cleanDeviceBaseline` is built from the `cleanOnStockDevice` flag on each catalog row; the set of threats is unchanged. `ThreatCatalogTests` also fails if a threat has no string-catalog entry or no row in `docs/VALIDATION.md`.
 - Built-in confidence rules match the evidence check name exactly instead of by string prefix. Custom `ConfidencePolicy.evidenceWeights` keys still match by prefix.
 - **Breaking:** `SecurityThreat` and `SecurityStatus` are now structs with static constants instead of enums, so new signals no longer break exhaustive `switch` statements. `SecurityThreat(rawValue:)` is non-failable, unknown identifiers decode with severity `.normal`, and `SecurityStatus` exposes an `id` string. Switch over them with a `default` case. The JSON shape of reports and history is unchanged.
 - Threat severity, persistence, default confidence, status priority and description now live in one `ThreatCatalog` table; `mapToStatus`, `SecurityThreat` and `ConfidenceEngine` read from it.

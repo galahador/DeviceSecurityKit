@@ -58,4 +58,40 @@ final class ThreatCatalogTests: XCTestCase {
         XCTAssertTrue(on.isEnabled(.lockdownMode))
         XCTAssertFalse(on.withCheck(.lockdownMode, false).isEnabled(.lockdownMode))
     }
+
+    // MARK: - Contract
+
+    private var repoRoot: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    func testEveryDescriptionIsInTheStringCatalog() throws {
+        let url = repoRoot.appendingPathComponent("Sources/DeviceSecurityKit/Resources/Localizable.xcstrings")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let keys = Set((json?["strings"] as? [String: Any] ?? [:]).keys)
+        for info in ThreatCatalog.all {
+            XCTAssertTrue(keys.contains(info.description()), "missing string for \(info.threat): \(info.description())")
+            XCTAssertTrue(keys.contains(info.statusDescription()), "missing status string for \(info.threat): \(info.statusDescription())")
+        }
+    }
+
+    func testEveryThreatIsDocumentedInTheValidationMatrix() throws {
+        let doc = try String(contentsOf: repoRoot.appendingPathComponent("docs/VALIDATION.md"), encoding: .utf8)
+        for info in ThreatCatalog.all {
+            XCTAssertTrue(doc.contains("`\(info.threat.rawValue)`"), "docs/VALIDATION.md has no row for \(info.threat)")
+        }
+    }
+
+    func testEveryThreatHasAStockDeviceExpectation() {
+        let baseline = ValidationReport.cleanDeviceBaseline
+        XCTAssertEqual(baseline, Set(ThreatCatalog.all.filter(\.isCleanOnStockDevice).map(\.threat)))
+        XCTAssertFalse(baseline.contains(.debugger))
+        XCTAssertTrue(baseline.contains(.jailbreak))
+        XCTAssertEqual(baseline.count, 13)
+    }
+
+    func testValidationReportListsEveryDetector() {
+        let report = SecurityMonitor(configuration: .all).validationReport()
+        XCTAssertEqual(Set(report.detectors.map(\.threat)), Set(ThreatCatalog.all.map(\.threat)))
+    }
 }

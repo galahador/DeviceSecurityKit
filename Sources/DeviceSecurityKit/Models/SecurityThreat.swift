@@ -56,7 +56,7 @@ public struct SecurityThreat: RawRepresentable, CaseIterable, Codable, Hashable,
                               description: String) -> SecurityThreat {
         let threat = SecurityThreat(rawValue: id)
         ThreatCatalog.register(ThreatInfo(
-            threat, status: .compromised, severity: severity, persistent: isPersistent, confidence: 0.5,
+            threat, status: .compromised, severity: severity, persistent: isPersistent, cleanOnStockDevice: false, confidence: 0.5,
             description: { description }, statusDescription: { description }
         ))
         return threat
