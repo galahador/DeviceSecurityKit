@@ -52,8 +52,8 @@ $0.privacy = .strict
 
 | Option | Values | Effect |
 |--------|--------|--------|
-| `evidence` | `.full` (default) | Evidence strings are passed through unchanged |
-| | `.redacted` | Values (paths, env vars, library names) are replaced by short hashes: `suspiciousPath(<h:3fa9c1d2>)`. The kind of signal is kept and the same value always hashes the same, so a backend can still correlate known indicators |
+| `evidence` | `.full` | Evidence strings are passed through unchanged (use in debug builds only) |
+| | `.redacted` (default) | Values (paths, env vars, library names) are replaced by short hashes: `suspiciousPath(<h:3fa9c1d2>)`. The kind of signal is kept and the same value always hashes the same, so a backend can still correlate known indicators |
 | | `.omitted` | No evidence at all, only which threats were found |
 | `includeDeviceIdentity` | `true` (default) | `signedBoundReport` embeds the install/Secure Enclave binding; `false` omits it |
 | `historyRetention` | `nil` (default) or seconds | Threat events older than this are dropped from memory and from the persisted Keychain copy |

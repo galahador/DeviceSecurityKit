@@ -4,7 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- `PrivacyPolicy` now defaults to `evidence: .redacted`. Pass `PrivacyPolicy(evidence: .full)` to keep plaintext evidence.
+
 ### Documented
+- The integrity baseline is captured once, on first `SecurityMonitor` creation; touch `DSK.shared` first thing at launch.
 - Release builds should keep whole-module optimization; it inlines the integrity helpers.
 - Evidence check names stay in plaintext because they are public API; see `docs/limitations.md`.
 
