@@ -128,6 +128,7 @@ internal struct DSKIntegrityChecker {
 
     internal static func captureBaseline() {
 #if !targetEnvironment(simulator)
+        guard checksumQueue.sync(execute: { _baselineChecksums.isEmpty }) else { return }
         var checksums: [String: UInt64] = [:]
         for (segment, section) in monitoredSections {
             if let checksum = computeSectionChecksum(segment: segment, section: section) {
@@ -136,6 +137,7 @@ internal struct DSKIntegrityChecker {
         }
         let prologues = criticalFunctionPointers().map(prologueChecksum)
         checksumQueue.sync {
+            guard _baselineChecksums.isEmpty else { return }
             _baselineChecksums = checksums
             _baselinePrologues = prologues
         }
