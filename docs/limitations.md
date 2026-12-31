@@ -28,3 +28,7 @@ Release builds should keep `SWIFT_COMPILATION_MODE = wholemodule` (the Xcode def
 ## Integrity baseline timing
 
 The integrity baseline (code checksums and function prologues) is captured the first time a `SecurityMonitor` is created, which is when `DSK.shared` is first touched, and the first capture is kept. A hook installed before that point becomes part of the trusted baseline. Touch `DSK.shared` as the first statement of `application(_:didFinishLaunchingWithOptions:)`, before any other code runs, then call `launch` when your configuration is ready.
+
+## Evidence in your own logs
+
+`PrivacyPolicy` defaults to `evidence: .redacted`, so `ThreatEvent.evidence`, `DSK.threatHistory` and signed reports carry hashed values such as `suspiciousPath(<h:3fa9c1d2>)` instead of real paths. DSK itself never writes evidence to its logs, and `currentThreats` holds only threat cases. `PrivacyPolicy(evidence: .full)` restores plaintext evidence; use it in debug builds only, since anything you print, log or attach to crash reports then leaves the process in the clear.
