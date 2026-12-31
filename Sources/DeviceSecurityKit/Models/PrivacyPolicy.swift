@@ -21,7 +21,7 @@ public struct PrivacyPolicy: Hashable, Codable, Sendable {
     public var includeDeviceIdentity: Bool
     public var historyRetention: TimeInterval?
 
-    public init(evidence: EvidenceDisclosure = .full,
+    public init(evidence: EvidenceDisclosure = .redacted,
                 includeDeviceIdentity: Bool = true,
                 historyRetention: TimeInterval? = nil) {
         self.evidence = evidence

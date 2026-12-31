@@ -31,7 +31,7 @@ final class PrivacyPolicyTests: XCTestCase {
     ]
 
     func testFull_isUnchanged() {
-        XCTAssertEqual(PrivacyPolicy.standard.apply(to: sample), sample)
+        XCTAssertEqual(PrivacyPolicy(evidence: .full).apply(to: sample), sample)
     }
 
     func testOmitted_dropsAllEvidence() {
