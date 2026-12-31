@@ -174,7 +174,7 @@ public struct SecurityResult: Equatable, Codable, Sendable {
     // MARK: - Report
     public func generateReport(generatedAt: Date = Date(), privacy: PrivacyPolicy = .standard) -> String {
         guard privacy.evidence == .full else {
-            return applying(privacy).generateReport(generatedAt: generatedAt)
+            return applying(privacy).generateReport(generatedAt: generatedAt, privacy: PrivacyPolicy(evidence: .full))
         }
         let formatter = ISO8601DateFormatter()
         let statusText = isSecure

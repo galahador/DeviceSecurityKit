@@ -72,7 +72,7 @@ final class SecurityResultTests: XCTestCase {
                 .debugger: ["ptraceDetected"]
             ]
         )
-        let report = result.generateReport()
+        let report = result.generateReport(privacy: PrivacyPolicy(evidence: .full))
         XCTAssertTrue(report.contains("Status: Compromised"))
         XCTAssertTrue(report.contains("Threats Detected: 2"))
         XCTAssertTrue(report.contains("jailbreak"))

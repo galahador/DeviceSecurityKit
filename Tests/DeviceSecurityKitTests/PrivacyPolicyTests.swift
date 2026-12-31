@@ -74,7 +74,8 @@ final class PrivacyPolicyTests: XCTestCase {
 
     func testGenerateReport_honorsPolicy() {
         let result = SecurityResult(threats: [.jailbreak], evidence: [.jailbreak: ["suspiciousPath(\"/Applications/Cydia.app\")"]])
-        XCTAssertTrue(result.generateReport().contains("Cydia"))
+        XCTAssertTrue(result.generateReport(privacy: PrivacyPolicy(evidence: .full)).contains("Cydia"))
+        XCTAssertFalse(result.generateReport().contains("Cydia"))
         XCTAssertFalse(result.generateReport(privacy: PrivacyPolicy(evidence: .redacted)).contains("Cydia"))
         XCTAssertFalse(result.generateReport(privacy: PrivacyPolicy(evidence: .omitted)).contains("suspiciousPath"))
     }
