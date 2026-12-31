@@ -17,7 +17,8 @@ let package = Package(
         .target(
             name: "DSKStaticAnalysis",
             dependencies: [],
-            path: "Sources/DSKStaticAnalysis"
+            path: "Sources/DSKStaticAnalysis",
+            swiftSettings: [.enableUpcomingFeature("ConciseMagicFile")]
         ),
         .target(
             name: "DeviceSecurityKit",
@@ -26,6 +27,7 @@ let package = Package(
             resources: [
                 .process("Resources")
             ],
+            swiftSettings: [.enableUpcomingFeature("ConciseMagicFile")],
             linkerSettings: [
                 .linkedFramework("NetworkExtension"),
                 .linkedFramework("DeviceCheck"),
