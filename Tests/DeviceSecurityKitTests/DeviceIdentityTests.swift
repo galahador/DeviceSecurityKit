@@ -111,7 +111,7 @@ final class DeviceIdentityTests: XCTestCase {
 
     func testTamperedBinding_failsDigestCheck() throws {
         let good = DeviceIdentityBinding(installID: "a", secureEnclavePublicKey: Data([1]), isHardwareBacked: false)
-        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(good)) as! [String: Any]
+        var json = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(good)) as? [String: Any])
         json["installID"] = "evil"
         let tampered = try JSONDecoder().decode(DeviceIdentityBinding.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertFalse(tampered.isDigestValid)

@@ -32,7 +32,7 @@ final class DSKU08 {
             || checkCodeIntegrity()
             || checkInstrumentationClasses()
     }
-    
+
     // MARK: - Private
     private static func checkSuspiciousLibraries() -> Bool {
         let libraries = reverseEngineeringListsOptions.suspiciousLibraries.map { $0.lowercased() }
@@ -51,7 +51,7 @@ final class DSKU08 {
             return (SystemImageValidator.shared.pathRelativeToAppBundle(rawName) ?? rawName).lowercased()
         }
     }
-    
+
     private static func checkEnvironmentVariables() -> Bool {
 #if DEBUG
         return false
@@ -65,7 +65,7 @@ final class DSKU08 {
         return false
 #endif
     }
-    
+
     private static let validBundlePrefixes: [String] = {
         let o = StringObfuscator.shared
         return [
@@ -73,7 +73,7 @@ final class DSKU08 {
             o.reveal([0xEA, 0x71, 0x07, 0x6B, 0x1D, 0xB7, 0xC6, 0x9A, 0x26, 0x34, 0x93, 0xE0, 0x95, 0x17, 0x54, 0x4F, 0x23, 0x6E, 0x8A, 0xD1, 0xD3, 0xF1, 0x6E, 0x55, 0xFC, 0x06, 0x91, 0x52, 0x23, 0x64, 0xB1, 0x3B, 0x37, 0xDE, 0x68, 0xFF, 0x74, 0xA0, 0x56, 0x50, 0xBF, 0x8B, 0xCF, 0x8A, 0x58, 0x52, 0xAA])
         ]
     }()
-    
+
     // MARK: - Check: Instrumentation frameworks (FLEX, Reveal, DCIntrospect)
 
 #if !DEBUG
@@ -88,11 +88,9 @@ final class DSKU08 {
 
     private static func checkInstrumentationClasses() -> Bool {
 #if !DEBUG
-        for prefix in suspiciousClassPrefixes {
-            if NSClassFromString(prefix) != nil {
-                logger.warning(Constants.instrumentationClass(SecurityLogger.redact(prefix)))
-                return true
-            }
+        for prefix in suspiciousClassPrefixes where NSClassFromString(prefix) != nil {
+            logger.warning(Constants.instrumentationClass(SecurityLogger.redact(prefix)))
+            return true
         }
 #endif
         return false
@@ -100,16 +98,16 @@ final class DSKU08 {
 
     private static func checkCodeIntegrity() -> Bool {
         guard let executablePath = Bundle.main.executablePath else { return false }
-        
+
         guard FileManager.default.fileExists(atPath: executablePath) else { return true }
-        
+
 #if os(iOS) && !targetEnvironment(simulator)
         let bundlePath = Bundle.main.bundlePath
         if !ProcessInfo.processInfo.isiOSAppOnMac, !validBundlePrefixes.contains(where: { bundlePath.hasPrefix($0) }) {
             return true
         }
 #endif
-        
+
         return false
     }
 }

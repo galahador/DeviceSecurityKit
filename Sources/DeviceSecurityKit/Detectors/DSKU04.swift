@@ -10,7 +10,7 @@ import Darwin
 import MachO
 
 final class DSKU04 {
-    
+
     private struct Constants {
         static let loggerSubsystem = "DSKU04"
 
@@ -55,7 +55,7 @@ final class DSKU04 {
             "\(label)(\"\(value)\")"
         }
     }
-    
+
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let LC_LAZY_LOAD_DYLIB: UInt32 = 0x20
 #if !DEBUG

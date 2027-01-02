@@ -12,14 +12,14 @@ import UIKit
 // MARK: - Built-in Countermeasures
 
 public extension Countermeasure {
-    
+
     static func killApp(trigger: Trigger = .anyThreat,
                         throttled: Bool = true) -> Countermeasure {
         Countermeasure(trigger: trigger, throttled: throttled) { _ in
             exit(0)
         }
     }
-    
+
     static func wipeKeychain(trigger: Trigger = .anyThreat,
                              throttled: Bool = true,
                              accessGroup: String? = nil) -> Countermeasure {
@@ -27,7 +27,7 @@ public extension Countermeasure {
             KeychainWiper.wipeAll(accessGroup: accessGroup)
         }
     }
-    
+
     static func blurWindow(trigger: Trigger = .anyThreat,
                            throttled: Bool = true,
                            style: UIBlurEffect.Style = .systemMaterialDark) -> Countermeasure {
@@ -46,7 +46,7 @@ internal enum KeychainWiper {
                                                  kSecClassCertificate,
                                                  kSecClassKey,
                                                  kSecClassIdentity]
-    
+
     internal static func wipeAll(accessGroup: String? = nil) {
         for secClass in secClasses {
             var query: [String: Any] = [kSecClass as String: secClass]
@@ -61,7 +61,7 @@ internal enum KeychainWiper {
 // MARK: - Blur Overlay
 internal enum BlurOverlay {
     private static let overlayTag = 979_797
-    
+
     internal static func show(style: UIBlurEffect.Style) {
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }

@@ -24,7 +24,7 @@ extension SecurityMonitor {
     static func flagged(_ evidence: [String]) -> [String]? {
         evidence.isEmpty ? nil : evidence
     }
-    
+
     func detectorEntries(_ cfg: DeviceSecurityConfiguration, _ provider: ScreenRecordingProvider?) -> [DetectorEntry] {
         if let custom = customDetectors {
             return custom.map { detector in DetectorEntry(threat: detector.threat, enabled: true, check: { detector.run() }) }

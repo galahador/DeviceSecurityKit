@@ -81,7 +81,7 @@ public enum ThreatSeverity: Int, Codable, Comparable, Sendable, CustomStringConv
     case medium = 2
     case high = 3
     case critical = 4
-    
+
     public static func < (lhs: ThreatSeverity, rhs: ThreatSeverity) -> Bool {
         return lhs.rawValue < rhs.rawValue
     }

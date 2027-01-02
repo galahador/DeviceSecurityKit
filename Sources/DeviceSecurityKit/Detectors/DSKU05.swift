@@ -40,7 +40,7 @@ final class DSKU05 {
             "Known swizzling library detected: \(name)"
         }
     }
-    
+
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let o = StringObfuscator.shared
 
@@ -140,7 +140,7 @@ final class DSKU05 {
             o.reveal([0xFE, 0x5E, 0xED, 0x17, 0xF8, 0xD0, 0x6F, 0xA8, 0xC7, 0x82, 0xDC, 0x26, 0x02, 0xF5, 0xC0, 0xB8, 0xB0, 0x45, 0xDC, 0x3D, 0x87, 0x3F, 0xF5, 0xF3, 0xFF, 0xB8, 0xBD, 0x25])
         ),
     ]
-    
+
     public static func isSwizzled() -> Bool {
         let now = Date()
         if let cached = resultCache.withLock({ $0 }), now.timeIntervalSince(cached.date) < resultCacheInterval {
@@ -153,21 +153,21 @@ final class DSKU05 {
         resultCache.withLock { $0 = (now, result) }
         return result
     }
-    
+
     // MARK: - Check 1: Method IMP origin
-    
+
     private static func checkSystemMethodOrigins() -> Bool {
         for (className, selName) in instanceTargets {
             guard let cls = NSClassFromString(className) else { continue }
             let sel = NSSelectorFromString(selName)
             guard class_getInstanceMethod(cls, sel) != nil else { continue }
             guard let imp = class_getMethodImplementation(cls, sel) else { continue }
-            
+
             if impIsOutsideSystem(imp, label: Constants.instanceLabel(className, selName)) {
                 return true
             }
         }
-        
+
         if let cls = NSClassFromString(connectionClass),
            let metaCls = object_getClass(cls) {
             let sel = NSSelectorFromString(connectionSelector)
@@ -178,10 +178,10 @@ final class DSKU05 {
                 }
             }
         }
-        
+
         return false
     }
-    
+
     private static func impIsOutsideSystem(
         _ imp: IMP,
         label: String
@@ -199,39 +199,39 @@ final class DSKU05 {
         }
         return false
     }
-    
+
     // MARK: - Check 2: App class IMP integrity scan
-    
+
     private static func checkAppClassIntegrity() -> Bool {
 #if !targetEnvironment(simulator)
         guard let appImagePath = Bundle.main.executablePath else { return false }
-        
+
         var classCount: UInt32 = 0
         guard let classList = objc_copyClassList(&classCount) else { return false }
         defer { free(UnsafeMutableRawPointer(classList)) }
         let appImageC = strdup(appImagePath)
         defer { free(appImageC) }
-        
+
         let classes = UnsafeRawPointer(classList)
             .bindMemory(to: AnyClass.self, capacity: Int(classCount))
-        
+
         for i in 0..<Int(classCount) {
             let cls: AnyClass = classes[i]
-            
+
             guard let classImageName = class_getImageName(cls), strcmp(classImageName, appImageC) == 0 else { continue }
-            
+
             var methodCount: UInt32 = 0
             guard let methods = class_copyMethodList(cls, &methodCount) else { continue }
             defer { free(methods) }
-            
+
             for j in 0..<Int(methodCount) {
                 let imp = method_getImplementation(methods[j])
                 let ptr = unsafeBitCast(imp, to: UnsafeRawPointer.self)
-                
+
                 var info = Dl_info()
                 guard dladdr(ptr, &info) != 0, let fname = info.dli_fname else { continue }
                 let impImage = String(cString: fname)
-                
+
                 if impImage != appImagePath &&
                     !SystemImageValidator.shared.isSystemImage(impImage) &&
                     SystemImageValidator.shared.pathRelativeToAppBundle(impImage) == nil {
@@ -246,7 +246,7 @@ final class DSKU05 {
 #endif
         return false
     }
-    
+
     private static func checkSwiftMetadataIntegrity() -> Bool {
 #if !targetEnvironment(simulator)
         let selfPtr = FunctionAddress.of(checkSwiftMetadataIntegrity as () -> Bool)
@@ -255,7 +255,7 @@ final class DSKU05 {
             return true
         }
         let dskImagePath = String(cString: selfImage)
-        
+
         let imageCount = _dyld_image_count()
         var header: UnsafePointer<mach_header>?
         for i in 0..<imageCount {
@@ -267,22 +267,20 @@ final class DSKU05 {
         }
         guard let hdr = header else { return false }
         let hdr64 = UnsafeRawPointer(hdr).assumingMemoryBound(to: mach_header_64.self)
-        
+
         let metadataSections: [(segment: String, section: String)] = [
             (Constants.textSegment, Constants.swiftTypesSection),
             (Constants.textSegment, Constants.swiftProtocolsSection),
         ]
-        
-        for (segment, section) in metadataSections {
-            if sectionRecordsEscapeImage(hdr64: hdr64, segment: segment, section: section, dskImagePath: dskImagePath) {
-                logger.warning(Constants.metadataEscapes(segment, section))
-                return true
-            }
+
+        for (segment, section) in metadataSections where sectionRecordsEscapeImage(hdr64: hdr64, segment: segment, section: section, dskImagePath: dskImagePath) {
+            logger.warning(Constants.metadataEscapes(segment, section))
+            return true
         }
 #endif
         return false
     }
-    
+
     private static func sectionRecordsEscapeImage(
         hdr64: UnsafePointer<mach_header_64>,
         segment: String,
@@ -291,43 +289,41 @@ final class DSKU05 {
     ) -> Bool {
         var size: UInt = 0
         guard let sectionData = getsectiondata(hdr64, segment, section, &size), size > 0 else { return false }
-        
+
         let stride = MemoryLayout<Int32>.size
         let recordCount = min(Int(size) / stride, 5000)
         let base = UnsafeRawPointer(sectionData)
-        
+
         for i in 0..<recordCount {
             let byteOffset = i * stride
             let relativeOffset = base.load(fromByteOffset: byteOffset, as: Int32.self)
             guard relativeOffset != 0 else { continue }
-            
+
             let recordAddress = base.advanced(by: byteOffset)
             let targetAddress = recordAddress.advanced(by: Int(relativeOffset))
-            
+
             var info = Dl_info()
             guard dladdr(targetAddress, &info) != 0, let fname = info.dli_fname else { return true }
-            
+
             if String(cString: fname) != dskImagePath {
                 return true
             }
         }
         return false
     }
-    
+
     // MARK: - Check 4: Known swizzling libraries
     private static func checkKnownSwizzlingLibraries() -> Bool {
         let imageCount = _dyld_image_count()
         for i in 0..<imageCount {
             guard let rawName = _dyld_get_image_name(i) else { continue }
             let imageName = String(cString: rawName).lowercased()
-            for lib in swizzlingLibraries {
-                if imageName.contains(lib) {
-                    logger.warning(Constants.knownLibrary(SecurityLogger.redact(imageName)))
-                    return true
-                }
+            for lib in swizzlingLibraries where imageName.contains(lib) {
+                logger.warning(Constants.knownLibrary(SecurityLogger.redact(imageName)))
+                return true
             }
         }
-        
+
         return false
     }
 }

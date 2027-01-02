@@ -204,11 +204,9 @@ final class DSKU07 {
             Constants.developerPath
         ]
 
-        for path in criticalPaths {
-            if FileManager.default.fileExists(atPath: path) {
-                logger.debug(Constants.criticalPathFound(SecurityLogger.redact(path)))
-                return true
-            }
+        for path in criticalPaths where FileManager.default.fileExists(atPath: path) {
+            logger.debug(Constants.criticalPathFound(SecurityLogger.redact(path)))
+            return true
         }
 
         let additionalPaths = emulatorDetectorListOptions.simulatorPaths.filter {
@@ -216,11 +214,9 @@ final class DSKU07 {
         }
 
         var additionalMatches = 0
-        for path in additionalPaths {
-            if FileManager.default.fileExists(atPath: path) {
-                additionalMatches += 1
-                logger.debug(Constants.additionalPathFound(SecurityLogger.redact(path)))
-            }
+        for path in additionalPaths where FileManager.default.fileExists(atPath: path) {
+            additionalMatches += 1
+            logger.debug(Constants.additionalPathFound(SecurityLogger.redact(path)))
         }
 
         return additionalMatches >= 2
@@ -234,11 +230,9 @@ final class DSKU07 {
             Constants.archX86_64
         ]
 
-        for identifier in simulatorOnlyIdentifiers {
-            if modelIdentifier.lowercased() == identifier.lowercased() {
-                logger.debug(Constants.simulatorArchitecture(SecurityLogger.redact(modelIdentifier)))
-                return true
-            }
+        for identifier in simulatorOnlyIdentifiers where modelIdentifier.lowercased() == identifier.lowercased() {
+            logger.debug(Constants.simulatorArchitecture(SecurityLogger.redact(modelIdentifier)))
+            return true
         }
 
         if modelIdentifier.lowercased().contains(Constants.simulatorLowercase) {
@@ -279,11 +273,9 @@ final class DSKU07 {
 
     private static func checkSystemProperties() -> Bool {
 
-        for envVar in DSKU07.emulatorDetectorListOptions.suspiciousEnvVars {
-            if getenv(envVar) != nil {
-                logger.debug(Constants.simulatorEnvVar(SecurityLogger.redact(envVar)))
-                return true
-            }
+        for envVar in DSKU07.emulatorDetectorListOptions.suspiciousEnvVars where getenv(envVar) != nil {
+            logger.debug(Constants.simulatorEnvVar(SecurityLogger.redact(envVar)))
+            return true
         }
 
         return false
@@ -320,13 +312,9 @@ final class DSKU07 {
     private static func checkProcessEnvironment() -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
 
-
-
-        for argument in arguments {
-            if argument.contains(Constants.coreSimulatorMarker) {
-                logger.debug(Constants.simulatorArgument(SecurityLogger.redact(argument)))
-                return true
-            }
+        for argument in arguments where argument.contains(Constants.coreSimulatorMarker) {
+            logger.debug(Constants.simulatorArgument(SecurityLogger.redact(argument)))
+            return true
         }
 
         let bundlePath = Bundle.main.bundlePath

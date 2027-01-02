@@ -8,7 +8,7 @@ import Foundation
 import Security
 
 public final class DSKU12: DSKReportSigning, @unchecked Sendable {
-    
+
     public static let shared = DSKU12()
 
     private let keyQueue = DispatchQueue(label: "com.dsk.report-signer.key")
@@ -25,11 +25,11 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
     internal var keyGeneration: Int {
         keyGenerationStorage.withLock { $0 }
     }
-    
+
     private init() {}
-    
+
     // MARK: - Public API
-    
+
     public func sign(_ result: SecurityResult) throws -> SignedSecurityReport {
         try sign(result, nonce: UUID().uuidString)
     }
@@ -45,7 +45,7 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
         let (sig, pubKey) = try signAndExportPublicKey(payloadData)
         return SignedSecurityReport(payload: payloadData, signature: sig, publicKey: pubKey, generatedAt: now)
     }
-    
+
     public func publicKeyData() throws -> Data {
 #if targetEnvironment(simulator)
         return try softwareKey().publicKey.x963Representation
@@ -53,7 +53,7 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
         return try secureEnclaveKey().publicKey.x963Representation
 #endif
     }
-    
+
     public func deleteKey() throws {
         try keyQueue.sync {
             let status = SecItemDelete(identityQuery as CFDictionary)
@@ -163,7 +163,7 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
 // MARK: - Error
 public enum DSKSigningError: Error, CustomStringConvertible {
     case keychainError(OSStatus)
-    
+
     public var description: String {
         switch self {
         case .keychainError(let status):

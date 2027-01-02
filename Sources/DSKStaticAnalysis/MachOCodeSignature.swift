@@ -8,27 +8,27 @@ import CryptoKit
 import MachO
 
 public enum MachOCodeSignature {
-    
+
     private static let csMagicEmbeddedSignature: UInt32 = 0xFADE0CC0
     private static let csMagicBlobWrapper: UInt32 = 0xFADE0B01
     private static let csMagicCodeDirectory: UInt32 = 0xFADE0C02
-    
+
     public struct CSLocation {
         public let offset: Int
         public let size: Int
         public let sliceStart: Int
     }
-    
+
     public static func hasCodeSignatureLoadCommand(_ data: Data) -> Bool {
         return findCodeSignature(in: data) != nil
     }
-    
+
     public static func findCodeSignature(in data: Data) -> CSLocation? {
         return data.withUnsafeBytes { rawBuffer -> CSLocation? in
             guard rawBuffer.count >= MemoryLayout<mach_header_64>.size else { return nil }
-            
+
             var machOStart = 0
-            
+
             let fatMagic = rawBuffer.loadUnaligned(as: UInt32.self)
             if fatMagic == FAT_MAGIC || fatMagic == FAT_CIGAM {
                 let nArch = UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
@@ -42,56 +42,56 @@ public enum MachOCodeSignature {
                     }
                 }
             }
-            
+
             guard machOStart + MemoryLayout<mach_header_64>.size <= rawBuffer.count else { return nil }
-            
+
             let magic = rawBuffer.loadUnaligned(fromByteOffset: machOStart, as: UInt32.self)
             guard magic == MH_MAGIC_64 else { return nil }
-            
+
             let ncmds = rawBuffer.loadUnaligned(fromByteOffset: machOStart + 16, as: UInt32.self)
             var cmdOffset = machOStart + MemoryLayout<mach_header_64>.size
-            
+
             for _ in 0..<ncmds {
                 guard cmdOffset + 8 <= rawBuffer.count else { return nil }
                 let cmd = rawBuffer.loadUnaligned(fromByteOffset: cmdOffset, as: UInt32.self)
                 let cmdsize = rawBuffer.loadUnaligned(fromByteOffset: cmdOffset + 4, as: UInt32.self)
                 guard cmdsize >= 8 else { return nil }
-                
+
                 if cmd == UInt32(LC_CODE_SIGNATURE) {
                     guard cmdOffset + 16 <= rawBuffer.count else { return nil }
                     let dataoff = rawBuffer.loadUnaligned(fromByteOffset: cmdOffset + 8, as: UInt32.self)
                     let datasize = rawBuffer.loadUnaligned(fromByteOffset: cmdOffset + 12, as: UInt32.self)
                     return CSLocation(offset: machOStart + Int(dataoff), size: Int(datasize), sliceStart: machOStart)
                 }
-                
+
                 cmdOffset += Int(cmdsize)
             }
-            
+
             return nil
         }
     }
-    
+
     public static func findCMSBlob(in data: Data, csOffset: Int, csSize: Int) -> Data? {
         return data.withUnsafeBytes { rawBuffer -> Data? in
             let csEnd = csOffset + csSize
             guard csEnd <= rawBuffer.count, csOffset + 12 <= rawBuffer.count else { return nil }
-            
+
             let magic = UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: csOffset, as: UInt32.self))
             guard magic == csMagicEmbeddedSignature else { return nil }
-            
+
             let count = UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: csOffset + 8, as: UInt32.self))
-            
+
             for i in 0..<Int(count) {
                 let indexOffset = csOffset + 12 + i * 8
                 guard indexOffset + 8 <= rawBuffer.count else { return nil }
-                
+
                 let blobRelOffset = Int(UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: indexOffset + 4, as: UInt32.self)))
                 let blobAbs = csOffset + blobRelOffset
                 guard blobAbs + 8 <= rawBuffer.count else { continue }
-                
+
                 let blobMagic = UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: blobAbs, as: UInt32.self))
                 let blobLength = Int(UInt32(bigEndian: rawBuffer.loadUnaligned(fromByteOffset: blobAbs + 4, as: UInt32.self)))
-                
+
                 if blobMagic == csMagicBlobWrapper {
                     let cmsStart = blobAbs + 8
                     let cmsEnd = blobAbs + blobLength
@@ -100,11 +100,11 @@ public enum MachOCodeSignature {
                     return Data(bytes: base.advanced(by: cmsStart), count: cmsEnd - cmsStart)
                 }
             }
-            
+
             return nil
         }
     }
-    
+
     public static func executableMatchesCodeDirectory(_ data: Data) -> Bool {
         guard let cs = findCodeSignature(in: data) else { return false }
         return data.withUnsafeBytes { raw -> Bool in
@@ -144,16 +144,16 @@ public enum MachOCodeSignature {
 
     public static func leafCertificate(fromCMS cms: Data) -> Data? {
         var pos = 0
-        
-        guard let _ = readDER(cms, at: &pos, expectTag: 0x30) else { return nil } // ContentInfo SEQUENCE
-        guard let _ = readDER(cms, at: &pos, expectTag: 0x06) else { return nil } // OID
-        guard let _ = readDER(cms, at: &pos, expectTag: 0xA0) else { return nil } // [0] EXPLICIT
-        guard let _ = readDER(cms, at: &pos, expectTag: 0x30) else { return nil } // SignedData SEQUENCE
-        guard let _ = readDER(cms, at: &pos, expectTag: 0x02) else { return nil } // version INTEGER
-        
+
+        guard readDER(cms, at: &pos, expectTag: 0x30) != nil else { return nil } // ContentInfo SEQUENCE
+        guard readDER(cms, at: &pos, expectTag: 0x06) != nil else { return nil } // OID
+        guard readDER(cms, at: &pos, expectTag: 0xA0) != nil else { return nil } // [0] EXPLICIT
+        guard readDER(cms, at: &pos, expectTag: 0x30) != nil else { return nil } // SignedData SEQUENCE
+        guard readDER(cms, at: &pos, expectTag: 0x02) != nil else { return nil } // version INTEGER
+
         guard let digestAlgs = readDER(cms, at: &pos, expectTag: 0x31) else { return nil } // digestAlgorithms SET
         pos = digestAlgs.contentEnd
-        
+
         guard let contentInfo = readDER(cms, at: &pos, expectTag: 0x30) else { return nil } // encapContentInfo
         pos = contentInfo.contentEnd
 
@@ -196,33 +196,33 @@ public enum MachOCodeSignature {
         guard let subject = readDER(der, at: &pos, expectTag: 0x30) else { return nil }
         return (der.subdata(in: subjectStart..<subject.contentEnd), der.subdata(in: issuerStart..<issuer.contentEnd))
     }
-    
+
     public static func leafCertificateSHA256Hex(executableData data: Data) -> String? {
         guard let cs = findCodeSignature(in: data) else { return nil }
         guard let cmsBytes = findCMSBlob(in: data, csOffset: cs.offset, csSize: cs.size) else { return nil }
         guard let leafCertBytes = leafCertificate(fromCMS: cmsBytes) else { return nil }
         return sha256Hex(leafCertBytes)
     }
-    
+
     // MARK: - Minimal DER Reader
-    
+
     public struct DERElement {
         public let tag: UInt8
         public let contentStart: Int
         public let contentLength: Int
         public var contentEnd: Int { contentStart + contentLength }
     }
-    
+
     public static func readDER(_ data: Data, at pos: inout Int, expectTag: UInt8? = nil) -> DERElement? {
         guard pos < data.count else { return nil }
         let tag = data[pos]
         if let expected = expectTag, tag != expected { return nil }
         pos += 1
-        
+
         guard pos < data.count else { return nil }
         let firstLenByte = data[pos]
         pos += 1
-        
+
         var length: Int
         if firstLenByte & 0x80 == 0 {
             length = Int(firstLenByte)
@@ -235,18 +235,18 @@ public enum MachOCodeSignature {
                 pos += 1
             }
         }
-        
+
         let contentStart = pos
         guard contentStart + length <= data.count else { return nil }
-        
+
         let isConstructed = (tag & 0x20) != 0
         if !isConstructed {
             pos = contentStart + length
         }
-        
+
         return DERElement(tag: tag, contentStart: contentStart, contentLength: length)
     }
-    
+
     // MARK: - Hashing
     public static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

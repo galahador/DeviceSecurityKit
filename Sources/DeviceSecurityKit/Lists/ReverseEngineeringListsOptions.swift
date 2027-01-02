@@ -8,16 +8,16 @@
 import Foundation
 
 struct ReverseEngineeringListsOptions {
-    
+
     private let suspiciousLibrariesBase: [String]
     private let suspiciousVarsBase: [String]
 
     var suspiciousLibraries: [String] { suspiciousLibrariesBase + SignatureUpdateManager.shared.entries(for: .reverseEngineeringLibraries) }
     var suspiciousVars: [String] { suspiciousVarsBase + SignatureUpdateManager.shared.entries(for: .reverseEngineeringEnvVars) }
-    
+
     init() {
         let o = StringObfuscator.shared
-        
+
         suspiciousLibrariesBase = [
             o.reveal([0xA5, 0x25, 0x84, 0x27, 0xF4, 0x11, 0xD7, 0x7B, 0xA9, 0xA6, 0x8A, 0xA1, 0xFB, 0xDD, 0x66]),
             o.reveal([0x5E, 0x12, 0xC6, 0x01, 0x5F, 0x2A, 0x8C, 0x68, 0x52, 0x77, 0xFF, 0xD1, 0x9C, 0x2C, 0x5B]),

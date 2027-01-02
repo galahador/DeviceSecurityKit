@@ -265,7 +265,7 @@ final class SelfProtectionTests: XCTestCase {
 
 final class SensitiveMethodTests: XCTestCase {
 
-    @objc(DSKSensitiveProbe) private final class Probe: NSObject {
+    @objc(DSKSensitiveProbe) private class Probe: NSObject {
         @objc func secret() -> Bool { true }
         @objc class func classSecret() -> Bool { true }
     }
@@ -287,7 +287,9 @@ final class SensitiveMethodTests: XCTestCase {
         let method = SensitiveMethod(className: "DSKSensitiveProbe", selector: "secret", allowedImages: [image])
         XCTAssertTrue(SensitiveMethodDetector.collectEvidence([method]).isEmpty)
         guard let cls = NSClassFromString("DSKSensitiveProbe"),
-              let original = class_getInstanceMethod(cls, NSSelectorFromString("secret")) else { return XCTFail() }
+              let original = class_getInstanceMethod(cls, NSSelectorFromString("secret")) else {
+            return XCTFail("Could not locate DSKSensitiveProbe.secret")
+        }
         let originalIMP = method_getImplementation(original)
         let replacement: @convention(block) (AnyObject) -> Bool = { _ in false }
         method_setImplementation(original, imp_implementationWithBlock(replacement))
@@ -379,7 +381,9 @@ final class TimeoutAndDopamineTests: XCTestCase {
     func testDopamineUUIDParser_readsUUIDFromSelfImageHeader() {
         var info = Dl_info()
         XCTAssertNotEqual(dladdr(FunctionAddress.of(DopamineDetector.collectEvidence as () -> [String]), &info), 0)
-        guard let base = info.dli_fbase else { return XCTFail() }
+        guard let base = info.dli_fbase else {
+            return XCTFail("Could not resolve dladdr base address for DopamineDetector")
+        }
         let header = base.assumingMemoryBound(to: mach_header_64.self).pointee
         let uuid = DopamineDetector.uuid(inHeaderOfSize: MemoryLayout<mach_header_64>.size + Int(header.sizeofcmds), header: base)
         XCTAssertEqual(uuid?.count, 16)

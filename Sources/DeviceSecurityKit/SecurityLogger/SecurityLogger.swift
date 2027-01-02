@@ -13,15 +13,15 @@ import os.log
 
 // MARK: - SecurityLogger Manager
 public final class SecurityLogger: @unchecked Sendable {
-    
+
     // MARK: - Public Types
-    
+
     public enum LogLevel: Int, CaseIterable, Comparable {
         case debug = 0
         case info = 1
         case warning = 2
         case error = 3
-        
+
         public var displayName: String {
             switch self {
             case .debug: return "🔍 DEBUG"
@@ -30,7 +30,7 @@ public final class SecurityLogger: @unchecked Sendable {
             case .error: return "❌ ERROR"
             }
         }
-        
+
         internal var osLogType: OSLogType {
             #if canImport(os.log)
             switch self {
@@ -43,35 +43,35 @@ public final class SecurityLogger: @unchecked Sendable {
             return .default
             #endif
         }
-        
+
         public static func < (lhs: LogLevel, rhs: LogLevel) -> Bool {
             return lhs.rawValue < rhs.rawValue
         }
     }
-    
+
     // MARK: - Private Properties
-    
+
     private let subsystem: String
     private let category: String
     private let dateFormatter: DateFormatter
     private let loggingQueue = DispatchQueue(label: "SecurityLogger.output", qos: .utility)
-    
+
     #if canImport(os.log)
     private lazy var osLog: OSLog = {
         return OSLog(subsystem: subsystem, category: category)
     }()
     #endif
-    
+
     // MARK: - Initialization
-    
+
     public init(subsystem: String, category: String) {
         self.subsystem = subsystem
         self.category = category
         self.dateFormatter = Self.createDateFormatter()
     }
-    
+
     // MARK: - Public Methods
-    
+
     public func log(
         _ message: String,
         level: LogLevel = .info,
@@ -80,22 +80,16 @@ public final class SecurityLogger: @unchecked Sendable {
         line: Int = #line
     ) {
         let config = SecurityLoggerManager.shared.currentConfiguration()
-        
+
         // Check if logging is enabled and level is appropriate
         guard config.enableLogging && level >= config.logLevel else { return }
-        
+
+        let site = LogSite(file: file, function: function, line: line)
         loggingQueue.async { [weak self] in
-            self?.performLogging(
-                message: message,
-                level: level,
-                file: file,
-                function: function,
-                line: line,
-                config: config
-            )
+            self?.performLogging(message: message, level: level, site: site, config: config)
         }
     }
-    
+
     public func debug(
         _ message: String,
         file: String = #file,
@@ -104,7 +98,7 @@ public final class SecurityLogger: @unchecked Sendable {
     ) {
         log(message, level: .debug, file: file, function: function, line: line)
     }
-    
+
     public func info(
         _ message: String,
         file: String = #file,
@@ -113,7 +107,7 @@ public final class SecurityLogger: @unchecked Sendable {
     ) {
         log(message, level: .info, file: file, function: function, line: line)
     }
-    
+
     public func warning(
         _ message: String,
         file: String = #file,
@@ -122,7 +116,7 @@ public final class SecurityLogger: @unchecked Sendable {
     ) {
         log(message, level: .warning, file: file, function: function, line: line)
     }
-    
+
     public func error(
         _ message: String,
         file: String = #file,
@@ -131,9 +125,9 @@ public final class SecurityLogger: @unchecked Sendable {
     ) {
         log(message, level: .error, file: file, function: function, line: line)
     }
-    
+
     // MARK: - Private Methods
-    
+
     private static func createDateFormatter() -> DateFormatter {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
@@ -141,53 +135,45 @@ public final class SecurityLogger: @unchecked Sendable {
         formatter.timeZone = TimeZone.current
         return formatter
     }
-    
+
+    private struct LogSite {
+        let file: String
+        let function: String
+        let line: Int
+    }
+
     private func performLogging(
         message: String,
         level: LogLevel,
-        file: String,
-        function: String,
-        line: Int,
+        site: LogSite,
         config: SecurityLoggerConfiguration
     ) {
-        let formattedMessage = formatLogMessage(
-            message: message,
-            level: level,
-            file: file,
-            function: function,
-            line: line
-        )
-        
+        let formattedMessage = formatLogMessage(message: message, level: level, site: site)
+
         // Custom output handler has highest priority
         if let customHandler = config.customOutputHandler {
             customHandler(formattedMessage, level)
             return
         }
-        
+
         // Console output
         if config.enableConsoleOutput {
             print(formattedMessage)
         }
-        
+
         // System logging
         if config.enableSystemLogging {
             outputToSystem(formattedMessage, level: level)
         }
     }
-    
-    private func formatLogMessage(
-        message: String,
-        level: LogLevel,
-        file: String,
-        function: String,
-        line: Int
-    ) -> String {
-        let fileName = URL(fileURLWithPath: file).lastPathComponent
+
+    private func formatLogMessage(message: String, level: LogLevel, site: LogSite) -> String {
+        let fileName = URL(fileURLWithPath: site.file).lastPathComponent
         let timestamp = dateFormatter.string(from: Date())
-        
-        return "[\(timestamp)] \(level.displayName) [\(subsystem):\(category)] \(fileName):\(line) \(function) - \(message)"
+
+        return "[\(timestamp)] \(level.displayName) [\(subsystem):\(category)] \(fileName):\(site.line) \(site.function) - \(message)"
     }
-    
+
     private func outputToSystem(_ message: String, level: LogLevel) {
         #if canImport(os.log)
         os_log("%{public}@", log: osLog, type: level.osLogType, message)
@@ -203,19 +189,19 @@ public extension SecurityLogger {
     static func security(subsystem: String) -> SecurityLogger {
         return SecurityLogger(subsystem: subsystem, category: "Security")
     }
-    
+
     static func debug(subsystem: String) -> SecurityLogger {
         return SecurityLogger(subsystem: subsystem, category: "Debug")
     }
-    
+
     static func monitor(subsystem: String) -> SecurityLogger {
         return SecurityLogger(subsystem: subsystem, category: "Monitor")
     }
-    
+
     static func detection(subsystem: String) -> SecurityLogger {
         return SecurityLogger(subsystem: subsystem, category: "Detection")
     }
-    
+
     static func analysis(subsystem: String) -> SecurityLogger {
         return SecurityLogger(subsystem: subsystem, category: "Analysis")
     }

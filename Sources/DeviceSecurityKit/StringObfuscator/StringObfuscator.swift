@@ -15,7 +15,7 @@ internal struct StringObfuscator {
 
     // MARK: - Key Material
 
-    private static let masterKey: [UInt8] = [
+    private static let baseKey: [UInt8] = [
         0x3F, 0xA7, 0x12, 0xE5, 0x8B, 0x4D, 0xC1, 0x69,
         0x92, 0x5E, 0x0A, 0xF3, 0x76, 0xD8, 0x2C, 0xB4
     ]
@@ -40,7 +40,7 @@ internal struct StringObfuscator {
     // MARK: - Key Derivation
 
     private static func deriveKeyStream(salt: [UInt8], length: Int) -> [UInt8] {
-        var state = masterKey
+        var state = baseKey
         for i in 0..<state.count {
             state[i] ^= salt[i % saltLength]
             state[i] = state[i] &+ salt[(i &+ 1) % saltLength]
