@@ -98,13 +98,31 @@ extension SecurityMonitor {
     func gatherThreats() -> (SecurityResult, [String: DetectorDiagnostic]) {
         let (cfg, provider) = state.withLock { ($0.configuration, $0.screenRecordingProvider) }
         let timeout = cfg.detectorTimeout
+        let entries = detectorEntries(cfg, provider).filter { $0.enabled }
+
+        var diagnostics: [String: DetectorDiagnostic] = [:]
+        let outcomes: [[String]?]
+
+        if Thread.isMainThread {
+            var list: [[String]?] = []
+            for entry in entries {
+                let name = entry.threat.rawValue
+                let outcome = runDetector(name: name, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil
+                list.append(outcome)
+            }
+            outcomes = list
+        } else {
+            let (list, concurrentDiagnostics) = runDetectorsConcurrently(entries, timeout: timeout)
+            diagnostics = concurrentDiagnostics
+            outcomes = list
+        }
+
         var threats: [SecurityThreat] = []
         var evidence: [SecurityThreat: [String]] = [:]
-        var diagnostics: [String: DetectorDiagnostic] = [:]
 
-        for entry in detectorEntries(cfg, provider) where entry.enabled {
+        for (index, entry) in entries.enumerated() {
             let name = entry.threat.rawValue
-            let outcome = runDetector(name: name, timeout: timeout, diagnostics: &diagnostics, entry.run) ?? nil
+            let outcome = outcomes[index]
             if outcome == nil, cfg.flagDetectorTimeouts, !cfg.ignoredChecks.contains("detectorTimedOut"), diagnostics[name]?.timedOut == true {
                 threats.append(entry.threat)
                 evidence[entry.threat] = ["detectorTimedOut"]
@@ -119,6 +137,55 @@ extension SecurityMonitor {
         }
 
         return (SecurityResult(threats: threats, evidence: evidence), diagnostics)
+    }
+
+    private func runDetectorsConcurrently(_ entries: [DetectorEntry], timeout: TimeInterval) -> (outcomes: [[String]?], diagnostics: [String: DetectorDiagnostic]) {
+        struct Outcome {
+            let evidence: [String]?
+        }
+
+        let start = Date()
+        let group = DispatchGroup()
+        let results = LockedState<[String: Outcome]>([:])
+        var diagnostics: [String: DetectorDiagnostic] = [:]
+        var pending: [String] = []
+
+        for entry in entries {
+            let name = entry.threat.rawValue
+            let alreadyRunning = runningDetectors.withLock { !$0.insert(name).inserted }
+            if alreadyRunning {
+                diagnostics[name] = DetectorDiagnostic(duration: 0, timedOut: true)
+                Self.logger.warning("Detector \(name) skipped, previous run still in progress")
+                continue
+            }
+            group.enter()
+            pending.append(name)
+            Self.detectorQueue.async { [runningDetectors] in
+                let value = entry.run()
+                results.withLock { $0[name] = Outcome(evidence: value) }
+                runningDetectors.withLock { _ = $0.remove(name) }
+                group.leave()
+            }
+        }
+
+        let status = group.wait(timeout: .now() + timeout)
+        let duration = Date().timeIntervalSince(start)
+
+        let outcomes: [[String]?] = entries.map { entry in
+            let name = entry.threat.rawValue
+            guard let outcome = results.withLock({ $0[name] }) else { return nil }
+            diagnostics[name] = DetectorDiagnostic(duration: duration, timedOut: false)
+            return outcome.evidence
+        }
+
+        if status == .timedOut {
+            for name in pending where results.withLock({ $0[name] }) == nil {
+                diagnostics[name] = DetectorDiagnostic(duration: duration, timedOut: true)
+                Self.logger.warning("Detector \(name) timed out after \(timeout)s")
+            }
+        }
+
+        return (outcomes, diagnostics)
     }
 
     func applyResult(_ result: SecurityResult, diagnostics: [String: DetectorDiagnostic], to s: inout State) -> CycleOutcome {

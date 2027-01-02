@@ -101,6 +101,56 @@ final class InjectionTests: XCTestCase {
         }
     }
 
+    private final class SleepingDetector: Detector, @unchecked Sendable {
+        let threat: SecurityThreat
+        private let delay: TimeInterval
+        private let evidence: [String]?
+
+        init(threat: SecurityThreat, delay: TimeInterval, evidence: [String]? = ["stub"]) {
+            self.threat = threat
+            self.delay = delay
+            self.evidence = evidence
+        }
+
+        func run() -> [String]? {
+            if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+            return evidence
+        }
+    }
+
+    func testOffMainCheck_runsDetectorsConcurrently() {
+        let monitor = SecurityMonitor(
+            configuration: .disabled.withDetectorTimeout(2.0),
+            detectors: [
+                SleepingDetector(threat: .mdmDetected, delay: 0.4),
+                SleepingDetector(threat: .proxyDetected, delay: 0.4)
+            ]
+        )
+
+        let start = Date()
+        let result = checkOffMain(monitor)
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertEqual(Set(result.threats), [.mdmDetected, .proxyDetected])
+        XCTAssertLessThan(elapsed, 0.65)
+    }
+
+    func testOffMainCheck_reportsFinishedDetectorWhenAnotherTimesOut() {
+        let monitor = SecurityMonitor(
+            configuration: .disabled.withDetectorTimeout(0.1),
+            detectors: [
+                SleepingDetector(threat: .mdmDetected, delay: 0.4),
+                SleepingDetector(threat: .proxyDetected, delay: 0)
+            ]
+        )
+
+        let result = checkOffMain(monitor)
+
+        XCTAssertEqual(result.threats, [.proxyDetected])
+        XCTAssertEqual(monitor.lastDetectorDiagnostics[SecurityThreat.mdmDetected.rawValue]?.timedOut, true)
+        XCTAssertEqual(monitor.lastDetectorDiagnostics[SecurityThreat.proxyDetected.rawValue]?.timedOut, false)
+    }
+
     private func onMain<T>(_ body: () -> T) -> T {
         if Thread.isMainThread { return body() }
         return DispatchQueue.main.sync(execute: body)
