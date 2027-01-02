@@ -24,6 +24,47 @@ final class ObserverSharingTests: XCTestCase {
         XCTAssertEqual(stops, 1)
     }
 
+    func testRegistry_serializesStartAndStopUnderConcurrentAcquireRelease() {
+        let name = "test.race"
+        let state = LockedState<(running: Bool, violation: Bool, starts: Int, stops: Int)>((false, false, 0, 0))
+        let start: () -> Void = {
+            state.withLock { s in
+                if s.running || s.starts != s.stops { s.violation = true }
+                s.running = true
+                s.starts += 1
+            }
+        }
+        let stop: () -> Void = {
+            state.withLock { s in
+                if !s.running || s.starts != s.stops + 1 { s.violation = true }
+                s.running = false
+                s.stops += 1
+            }
+        }
+
+        let group = DispatchGroup()
+        for _ in 0..<8 {
+            DispatchQueue.global().async(group: group) {
+                for _ in 0..<2_000 {
+                    ObserverRegistry.acquire(name, start: start)
+                    ObserverRegistry.release(name, stop: stop)
+                }
+            }
+        }
+        group.wait()
+
+        state.withLock { s in
+            XCTAssertFalse(s.violation, "start/stop interleaved: starts=\(s.starts) stops=\(s.stops)")
+            XCTAssertEqual(s.starts, s.stops)
+            XCTAssertFalse(s.running)
+        }
+
+        ObserverRegistry.acquire(name, start: start)
+        state.withLock { XCTAssertTrue($0.running) }
+        ObserverRegistry.release(name, stop: stop)
+        state.withLock { XCTAssertFalse($0.running) }
+    }
+
     func testStoppingOneMonitorKeepsTheOtherObserving() {
         let cfg = DeviceSecurityConfiguration.disabled.withScreenshotDetection(true)
         let first = SecurityMonitor(configuration: cfg, detectors: [])
