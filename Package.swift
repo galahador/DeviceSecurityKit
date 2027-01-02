@@ -34,11 +34,6 @@ let package = Package(
                 .linkedFramework("BackgroundTasks")
             ]
         ),
-        .executableTarget(
-            name: "dsk-scan",
-            dependencies: ["DSKStaticAnalysis"],
-            path: "Sources/dsk-scan"
-        ),
         .testTarget(
             name: "DeviceSecurityKitTests",
             dependencies: ["DeviceSecurityKit"],

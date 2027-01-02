@@ -102,13 +102,33 @@ final class DSKU07 {
         }
     }
 
-    public static var minimumDetectionMethods: Int = 2
-    
+    public static var minimumDetectionMethods: Int {
+        get { minimumDetectionMethodsStorage.withLock { $0 } }
+        set { minimumDetectionMethodsStorage.withLock { $0 = newValue } }
+    }
+
     // MARK: - Private Properties
     private static let logger = SecurityLogger.detection(subsystem: Constants.loggerSubsystem)
     private static let emulatorDetectorListOptions = EmulatorDetectorListOptions()
-    private static var cachedDeviceModel: String?
-    private static let cacheQueue = DispatchQueue(label: Constants.cacheQueueLabel, attributes: .concurrent)
+    private static let cachedDeviceModel = LockedState<String?>(nil)
+    private static let minimumDetectionMethodsStorage = LockedState<Int>(2)
+
+    private struct EmulatorCheck {
+        let method: String
+        let weight: Float
+        let debugMessage: String
+        let run: () -> Bool
+    }
+
+    private static let emulatorChecks: [EmulatorCheck] = [
+        EmulatorCheck(method: Constants.methodSimulatorPaths, weight: 1.5, debugMessage: Constants.debugViaPaths, run: checkSimulatorPaths),
+        EmulatorCheck(method: Constants.methodDeviceModel, weight: 1.5, debugMessage: Constants.debugViaModel, run: checkDeviceModel),
+        EmulatorCheck(method: Constants.methodSystemProperties, weight: 2.0, debugMessage: Constants.debugViaProperties, run: checkSystemProperties),
+        EmulatorCheck(method: Constants.methodRuntimeEnvironment, weight: 0.8, debugMessage: Constants.debugViaRuntime, run: checkRuntimeEnvironment),
+        EmulatorCheck(method: Constants.methodProcessEnvironment, weight: 1.2, debugMessage: Constants.debugViaProcess, run: checkProcessEnvironment),
+        EmulatorCheck(method: Constants.methodHardwareMismatch, weight: 2.0, debugMessage: Constants.debugViaHardware, run: checkHardwareIdentifierMismatch),
+        EmulatorCheck(method: Constants.methodDeviceCheck, weight: 1.5, debugMessage: Constants.debugViaDeviceCheck, run: checkDeviceCheckUnsupported),
+    ]
 
     // MARK: - Public Methods
     public static func isEmulator() -> Bool {
@@ -132,53 +152,11 @@ final class DSKU07 {
         var confidenceScore: Float = 0.0
         let maxConfidenceScore: Float = 10.5
 
-        if checkSimulatorPaths() {
-            detectionMethods.append(Constants.methodSimulatorPaths)
-            confidenceScore += 1.5
+        for check in emulatorChecks where check.run() {
+            detectionMethods.append(check.method)
+            confidenceScore += check.weight
             secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaPaths, logger: logger)
-        }
-
-        if checkDeviceModel() {
-            detectionMethods.append(Constants.methodDeviceModel)
-            confidenceScore += 1.5
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaModel, logger: logger)
-        }
-
-        if checkSystemProperties() {
-            detectionMethods.append(Constants.methodSystemProperties)
-            confidenceScore += 2.0
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaProperties, logger: logger)
-        }
-
-        if checkRuntimeEnvironment() {
-            detectionMethods.append(Constants.methodRuntimeEnvironment)
-            confidenceScore += 0.8
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaRuntime, logger: logger)
-        }
-
-        if checkProcessEnvironment() {
-            detectionMethods.append(Constants.methodProcessEnvironment)
-            confidenceScore += 1.2
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaProcess, logger: logger)
-        }
-
-        if checkHardwareIdentifierMismatch() {
-            detectionMethods.append(Constants.methodHardwareMismatch)
-            confidenceScore += 2.0
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaHardware, logger: logger)
-        }
-
-        if checkDeviceCheckUnsupported() {
-            detectionMethods.append(Constants.methodDeviceCheck)
-            confidenceScore += 1.5
-            secureLog(publicMessage: Constants.publicDetected,
-                      debugMessage: Constants.debugViaDeviceCheck, logger: logger)
+                      debugMessage: check.debugMessage, logger: logger)
         }
 
         let confidence = min(confidenceScore / maxConfidenceScore, 1.0)
@@ -276,6 +254,11 @@ final class DSKU07 {
     }
 
     private static let o = StringObfuscator.shared
+    private static let simulatorUDIDEnvKey = o.reveal([0xDE, 0x8D, 0x7B, 0x6D, 0x03, 0x36, 0x6B, 0x12, 0x16, 0x34, 0xA5, 0xEE, 0xCA, 0xC8, 0x02, 0xED, 0x39, 0x63])
+    private static let machineSysctlKey = o.reveal([0xD6, 0x74, 0x93, 0xE5, 0xD7, 0x68, 0x0F, 0x3A, 0xD8, 0x86, 0x18, 0x68, 0xB9, 0x10])
+    private static let iphonePrefix = o.reveal([0x07, 0x1B, 0x11, 0x03, 0xAD, 0x2C, 0x36, 0x67, 0xF4, 0x93])
+    private static let ipadPrefix = o.reveal([0x62, 0xE0, 0x9E, 0x6E, 0xCF, 0xE4, 0x35, 0x88])
+    private static let ipodPrefix = o.reveal([0xF6, 0xEA, 0xD1, 0xE6, 0x51, 0x3D, 0x43, 0xDD])
 
     private static func checkIfSimulatorOnAppleSilicon() -> Bool {
         let processName = ProcessInfo.processInfo.processName
@@ -283,7 +266,7 @@ final class DSKU07 {
 
         if environment[Constants.envDeviceName] != nil ||
             environment[Constants.envVersionInfo] != nil ||
-            environment[o.reveal([0xDE, 0x8D, 0x7B, 0x6D, 0x03, 0x36, 0x6B, 0x12, 0x16, 0x34, 0xA5, 0xEE, 0xCA, 0xC8, 0x02, 0xED, 0x39, 0x63])] != nil {
+            environment[simulatorUDIDEnvKey] != nil {
             return true
         }
 
@@ -358,12 +341,8 @@ final class DSKU07 {
     // MARK: - Hardware Identifier Cross-Reference
 
     private static func checkHardwareIdentifierMismatch() -> Bool {
-        let sysctlMachine = getSysctlString(o.reveal([0xD6, 0x74, 0x93, 0xE5, 0xD7, 0x68, 0x0F, 0x3A, 0xD8, 0x86, 0x18, 0x68, 0xB9, 0x10]))
+        let sysctlMachine = getSysctlString(machineSysctlKey)
         guard !sysctlMachine.isEmpty else { return false }
-
-        let iphonePrefix = o.reveal([0x07, 0x1B, 0x11, 0x03, 0xAD, 0x2C, 0x36, 0x67, 0xF4, 0x93])
-        let ipadPrefix = o.reveal([0x62, 0xE0, 0x9E, 0x6E, 0xCF, 0xE4, 0x35, 0x88])
-        let ipodPrefix = o.reveal([0xF6, 0xEA, 0xD1, 0xE6, 0x51, 0x3D, 0x43, 0xDD])
 
         let isRealDevice = sysctlMachine.hasPrefix(iphonePrefix)
             || sysctlMachine.hasPrefix(ipadPrefix)
@@ -401,8 +380,8 @@ final class DSKU07 {
 
     // MARK: - Helper Methods
     private static func getDeviceModelIdentifier() -> String {
-        return cacheQueue.sync(flags: .barrier) {
-            if let cached = cachedDeviceModel {
+        return cachedDeviceModel.withLock { cached in
+            if let cached {
                 return cached
             }
 
@@ -414,7 +393,7 @@ final class DSKU07 {
                 }
             }
 
-            cachedDeviceModel = identifier
+            cached = identifier
             return identifier
         }
     }

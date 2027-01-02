@@ -26,6 +26,13 @@ final class DebuggerDetectorTests: XCTestCase {
         XCTAssertFalse(results.isEmpty, "Detection results should have entries")
     }
 
+    func testTimingThreshold_accessorRoundTrip() {
+        let original = DSKU03.timingThreshold
+        DSKU03.timingThreshold = original + 1
+        XCTAssertEqual(DSKU03.timingThreshold, original + 1)
+        DSKU03.timingThreshold = original
+    }
+
     func testTriggeredMethods_matchesIsDebuggerAttached() {
         XCTAssertEqual(DSKU03.triggeredMethods().isEmpty, !DSKU03.isDebuggerAttached())
     }

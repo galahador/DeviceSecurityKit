@@ -22,6 +22,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var lastCycleThreats: Set<SecurityThreat> = []
         var lastThreatCallbackTime: [SecurityThreat: Date] = [:]
         var threatCallbackThrottleInterval: TimeInterval = 300
+        var confidencePolicy: ConfidencePolicy = .standard
 
         var onStatusChange: ((SecurityStatus) -> Void)?
         var onThreatDetected: ((SecurityThreat) -> Void)?
@@ -35,6 +36,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var threatHistory: [ThreatEvent] = []
         var threatHistoryMaxSize = 100
         var pendingPersist: DispatchWorkItem?
+        var persistGeneration = 0
         var lastPersistDate = Date.distantPast
 
         var lastDetectorDiagnostics: [String: DetectorDiagnostic] = [:]
@@ -111,10 +113,14 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public var monitoringInterval: TimeInterval {
         get { state.withLock { $0.baseInterval } }
         set {
-            state.withLock {
-                $0.baseInterval = newValue
-                $0.currentInterval = newValue
-                $0.consecutiveCleanCycles = 0
+            let monitoring = state.withLock { s -> Bool in
+                s.baseInterval = newValue
+                s.currentInterval = newValue
+                s.consecutiveCleanCycles = 0
+                return s.isMonitoring
+            }
+            if monitoring {
+                timerQueue.async { [weak self] in self?.scheduleNextCheck() }
             }
         }
     }
@@ -136,6 +142,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public var threatCallbackThrottleInterval: TimeInterval {
         get { state.withLock { $0.threatCallbackThrottleInterval } }
         set { state.withLock { $0.threatCallbackThrottleInterval = newValue } }
+    }
+
+    public var confidencePolicy: ConfidencePolicy {
+        get { state.withLock { $0.confidencePolicy } }
+        set { state.withLock { $0.confidencePolicy = newValue } }
     }
 
     public var screenRecordingProvider: ScreenRecordingProvider? {
@@ -168,6 +179,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public func clearThreatHistory() {
         let (persistenceEnabled, pending) = state.withLock { s -> (Bool, DispatchWorkItem?) in
             s.threatHistory.removeAll()
+            s.persistGeneration += 1
             let pending = s.pendingPersist
             s.pendingPersist = nil
             return (s.configuration.threatHistoryPersistenceEnabled, pending)
@@ -185,13 +197,18 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     func schedulePersist() {
         let (item, delay) = state.withLock { s -> (DispatchWorkItem, TimeInterval) in
             s.pendingPersist?.cancel()
-            let item = DispatchWorkItem { [self] in
-                let history = state.withLock { s -> [ThreatEvent] in
+            s.persistGeneration += 1
+            let generation = s.persistGeneration
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                let history = self.state.withLock { s -> [ThreatEvent]? in
+                    guard s.persistGeneration == generation else { return nil }
                     s.pendingPersist = nil
                     s.lastPersistDate = Date()
                     return s.threatHistory
                 }
-                historyStore.save(history)
+                guard let history else { return }
+                self.historyStore.save(history)
             }
             s.pendingPersist = item
             return (item, max(0, Self.persistMinInterval - Date().timeIntervalSince(s.lastPersistDate)))
@@ -219,6 +236,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     deinit {
+        let pending = state.withLock { s -> DispatchWorkItem? in
+            s.persistGeneration += 1
+            let pending = s.pendingPersist
+            s.pendingPersist = nil
+            return pending
+        }
+        pending?.cancel()
         stopMonitoring()
     }
 
@@ -251,7 +275,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
         if monitoring {
             syncObservers(to: configuration)
-            timerQueue.async { [weak self] in self?.runChecks() }
+            timerQueue.async { [weak self] in
+                guard let self else { return }
+                self.runChecks()
+                self.scheduleNextCheck()
+            }
         }
     }
 
@@ -286,52 +314,51 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     @discardableResult
     func executeCheckCycle() -> SecurityResult {
-        checkLock.lock()
-        if let cached = _lastCheckResult, let time = _lastCheckTime,
-           Date().timeIntervalSince(time) < _checkCoalescingWindow {
-            checkLock.unlock()
-            return cached
-        }
-        var ownGroup: DispatchGroup?
-        let epoch = _cacheEpoch
-        if let inFlight = _inFlightCheckGroup {
-            if Thread.isMainThread {
-                if let cached = _lastCheckResult {
+        while true {
+            checkLock.lock()
+            if let cached = _lastCheckResult, let time = _lastCheckTime,
+               Date().timeIntervalSince(time) < _checkCoalescingWindow {
+                checkLock.unlock()
+                return cached
+            }
+            var ownGroup: DispatchGroup?
+            let epoch = _cacheEpoch
+            if let inFlight = _inFlightCheckGroup {
+                if Thread.isMainThread, let cached = _lastCheckResult {
                     checkLock.unlock()
                     return cached
                 }
                 checkLock.unlock()
-            } else {
-                checkLock.unlock()
                 inFlight.wait()
                 checkLock.lock()
-                let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
+                let result = _lastCheckResult
                 checkLock.unlock()
-                return result
+                if let result { return result }
+                continue
+            } else {
+                let group = DispatchGroup()
+                group.enter()
+                _inFlightCheckGroup = group
+                ownGroup = group
+                checkLock.unlock()
             }
-        } else {
-            let group = DispatchGroup()
-            group.enter()
-            _inFlightCheckGroup = group
-            ownGroup = group
+
+            let (result, diagnostics) = gatherThreats()
+            let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
+            let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
+            fire(outcome, timedOut: timedOut)
+
+            checkLock.lock()
+            if epoch == _cacheEpoch {
+                _lastCheckResult = result
+                _lastCheckTime = Date()
+            }
+            if ownGroup != nil { _inFlightCheckGroup = nil }
             checkLock.unlock()
+
+            ownGroup?.leave()
+            return result
         }
-
-        let (result, diagnostics) = gatherThreats()
-        let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
-        let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
-        fire(outcome, timedOut: timedOut)
-
-        checkLock.lock()
-        if epoch == _cacheEpoch {
-            _lastCheckResult = result
-            _lastCheckTime = Date()
-        }
-        if ownGroup != nil { _inFlightCheckGroup = nil }
-        checkLock.unlock()
-
-        ownGroup?.leave()
-        return result
     }
 
     // MARK: - Async

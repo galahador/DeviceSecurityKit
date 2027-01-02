@@ -133,6 +133,40 @@ final class SecurityMonitorTests: XCTestCase {
         wait(for: [exp], timeout: 1.0)
     }
 
+    func testSchedulePersist_doesNotRetainMonitor() {
+        var monitor: SecurityMonitor? = SecurityMonitor(
+            configuration: .disabled.withThreatHistoryPersistence(true),
+            storageNamespace: "tests.persist.weak"
+        )
+        weak var weakMonitor = monitor
+        monitor?.state.withLock { $0.lastPersistDate = Date() }
+        monitor?.schedulePersist()
+        XCTAssertNotNil(weakMonitor)
+        monitor = nil
+        XCTAssertNil(weakMonitor)
+    }
+
+    func testSchedulePersist_staleWorkItemDoesNotClearNewerPendingItem() {
+        let monitor = SecurityMonitor(
+            configuration: .disabled.withThreatHistoryPersistence(true),
+            storageNamespace: "tests.persist.stale"
+        )
+        monitor.state.withLock { $0.lastPersistDate = Date() }
+        monitor.schedulePersist()
+        let stale = monitor.state.withLock { $0.pendingPersist }
+        XCTAssertNotNil(stale)
+
+        monitor.clearThreatHistory()
+        XCTAssertNil(monitor.state.withLock { $0.pendingPersist })
+
+        monitor.schedulePersist()
+        let fresh = monitor.state.withLock { $0.pendingPersist }
+        XCTAssertNotNil(fresh)
+
+        stale?.perform()
+        XCTAssertTrue(monitor.state.withLock { $0.pendingPersist } === fresh)
+    }
+
     // MARK: - Callbacks
 
     func testOnStatusChange_returnsMonitor() {
@@ -364,6 +398,38 @@ final class SecurityMonitorTests: XCTestCase {
 
         XCTAssertGreaterThan(monitor.currentMonitoringInterval, monitor.monitoringInterval, "First clean cycle should back the interval off above the base interval")
         XCTAssertTrue(monitor.threatHistory.isEmpty)
+    }
+
+    func testConfigure_whileMonitoring_replacesActiveTimer() {
+        let monitor = SecurityMonitor(configuration: .disabled)
+        monitor.monitoringInterval = 60.0
+        monitor.startMonitoring()
+        defer { monitor.stopMonitoring() }
+
+        waitUntil { monitor.state.withLock { $0.timer != nil } }
+        let original = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } }
+        XCTAssertNotNil(original)
+
+        monitor.configure(.disabled)
+        waitUntil { monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original }
+        let replaced = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original
+        XCTAssertTrue(replaced)
+    }
+
+    func testMonitoringInterval_whileMonitoring_replacesActiveTimer() {
+        let monitor = SecurityMonitor(configuration: .disabled)
+        monitor.monitoringInterval = 60.0
+        monitor.startMonitoring()
+        defer { monitor.stopMonitoring() }
+
+        waitUntil { monitor.state.withLock { $0.timer != nil } }
+        let original = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } }
+        XCTAssertNotNil(original)
+
+        monitor.monitoringInterval = 30.0
+        waitUntil { monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original }
+        let replaced = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original
+        XCTAssertTrue(replaced)
     }
 
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {

@@ -104,6 +104,24 @@ final class SignalsTests: XCTestCase {
         XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 1_060, monotonic: 220))
     }
 
+    func testClockRollback_collectEvidenceThrottlesBaselineWrites() {
+        let defaults = UserDefaults(suiteName: "dsk.tests.clock.throttle")!
+        defaults.removePersistentDomain(forName: "dsk.tests.clock.throttle")
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_000, monotonic: 100))
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_010, monotonic: 110))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_000, 100])
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_060, monotonic: 160))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_060, 160])
+    }
+
+    func testClockRollback_collectEvidenceRebaselinesAfterReboot() {
+        let defaults = UserDefaults(suiteName: "dsk.tests.clock.reboot")!
+        defaults.removePersistentDomain(forName: "dsk.tests.clock.reboot")
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_000, monotonic: 1_000))
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_010, monotonic: 10))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_010, 10])
+    }
+
     func testMissingSchemesWarning_whenNothingDeclared() {
         XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: nil))
         XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: ["other"]))
@@ -210,6 +228,51 @@ final class ConfirmedTriggerTests: XCTestCase {
         }
         XCTAssertTrue(run(Weak()).isEmpty)
         XCTAssertEqual(run(Strong()), [.jailbreak])
+    }
+
+    func testMonitorUsesConfiguredConfidencePolicyForConfirmedCountermeasure() {
+        struct Weak: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["urlSchemeResponds(\"cydia://\")"] } }
+        let fired = LockedState<[SecurityThreat]>([])
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [Weak()])
+        monitor.checkCoalescingWindow = 0
+        monitor.addCountermeasure(Countermeasure(trigger: .confirmed(minimumSeverity: .critical), throttled: false) { threat in
+            fired.withLock { $0.append(threat) }
+        })
+        let dsk = DSK(monitor: monitor)
+
+        _ = dsk.performCheck()
+        let standardFlush = expectation(description: "standard")
+        DispatchQueue.main.async { standardFlush.fulfill() }
+        wait(for: [standardFlush], timeout: 2)
+        XCTAssertTrue(fired.withLock { $0 }.isEmpty)
+
+        let policy = ConfidencePolicy(confirmedThreshold: 0.4)
+        dsk.riskContext(RiskContext(confidencePolicy: policy))
+        XCTAssertEqual(monitor.confidencePolicy, policy)
+
+        _ = dsk.performCheck()
+        let policyFlush = expectation(description: "policy")
+        DispatchQueue.main.async { policyFlush.fulfill() }
+        wait(for: [policyFlush], timeout: 2)
+        XCTAssertEqual(fired.withLock { $0 }, [.jailbreak])
+    }
+
+    func testMonitorAppliesMinimumConfidenceFromConfiguredPolicyToConfirmedCountermeasure() {
+        struct Strong: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["forkSucceeded"] } }
+        let fired = LockedState<[SecurityThreat]>([])
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [Strong()])
+        monitor.checkCoalescingWindow = 0
+        monitor.addCountermeasure(Countermeasure(trigger: .confirmed(minimumSeverity: .critical), throttled: false) { threat in
+            fired.withLock { $0.append(threat) }
+        })
+        let dsk = DSK(monitor: monitor)
+        dsk.riskContext(RiskContext(confidencePolicy: ConfidencePolicy(minimumConfidence: 0.99)))
+
+        _ = dsk.performCheck()
+        let done = expectation(description: "main")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertTrue(fired.withLock { $0 }.isEmpty)
     }
 }
 

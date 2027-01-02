@@ -112,6 +112,7 @@ extension DSK {
     @discardableResult
     public func riskContext(_ context: RiskContext) -> Self {
         launchState.withLock { $0.riskContext = context }
+        monitor.confidencePolicy = context.confidencePolicy
         return self
     }
 

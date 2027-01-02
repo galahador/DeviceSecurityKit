@@ -33,13 +33,18 @@ internal enum ClockRollbackDetector {
         Int(max(-1e12, min(1e12, seconds)))
     }
 
+    static let baselineWriteInterval: TimeInterval = 60
+
     static func collectEvidence(defaults: UserDefaults = .standard,
                                 now: TimeInterval = Date().timeIntervalSince1970,
                                 monotonic: TimeInterval = monotonicSeconds()) -> [String]? {
         let stored = defaults.array(forKey: defaultsKey) as? [Double]
         let baseline = stored.flatMap { $0.count == 2 ? Baseline(wall: $0[0], monotonic: $0[1]) : nil }
         let evidence = evaluate(now: now, monotonic: monotonic, baseline: baseline)
-        defaults.set([now, monotonic], forKey: defaultsKey)
+        let elapsed = baseline.map { monotonic - $0.monotonic } ?? .infinity
+        if !evidence.isEmpty || elapsed >= baselineWriteInterval || elapsed < 0 || elapsed.isNaN {
+            defaults.set([now, monotonic], forKey: defaultsKey)
+        }
         return evidence.isEmpty ? nil : evidence
     }
 

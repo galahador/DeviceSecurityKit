@@ -12,19 +12,17 @@ internal enum ObserverRegistry {
     private static let counts = LockedState<[String: Int]>([:])
 
     static func acquire(_ name: String, start: () -> Void) {
-        let first = counts.withLock { counts -> Bool in
+        counts.withLock { counts in
             counts[name, default: 0] += 1
-            return counts[name] == 1
+            if counts[name] == 1 { start() }
         }
-        if first { start() }
     }
 
     static func release(_ name: String, stop: () -> Void) {
-        let last = counts.withLock { counts -> Bool in
-            guard let count = counts[name], count > 0 else { return false }
+        counts.withLock { counts in
+            guard let count = counts[name], count > 0 else { return }
             counts[name] = count - 1
-            return count == 1
+            if count == 1 { stop() }
         }
-        if last { stop() }
     }
 }
