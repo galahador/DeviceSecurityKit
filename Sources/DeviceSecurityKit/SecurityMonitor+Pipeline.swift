@@ -150,7 +150,7 @@ extension SecurityMonitor {
             s.lastThreatCallbackTime[event.threat] = now
         }
         outcome.currentThreats = Array(currentThreats)
-        outcome.confirmedThreats = Set(result.confirmedThreats())
+        outcome.confirmedThreats = Set(result.confirmedThreats(policy: s.confidencePolicy))
 
         let pruned = s.pruneExpiredHistory(now: now)
         if pruned || !outcome.historyEvents.isEmpty {

@@ -211,6 +211,51 @@ final class ConfirmedTriggerTests: XCTestCase {
         XCTAssertTrue(run(Weak()).isEmpty)
         XCTAssertEqual(run(Strong()), [.jailbreak])
     }
+
+    func testMonitorUsesConfiguredConfidencePolicyForConfirmedCountermeasure() {
+        struct Weak: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["urlSchemeResponds(\"cydia://\")"] } }
+        let fired = LockedState<[SecurityThreat]>([])
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [Weak()])
+        monitor.checkCoalescingWindow = 0
+        monitor.addCountermeasure(Countermeasure(trigger: .confirmed(minimumSeverity: .critical), throttled: false) { threat in
+            fired.withLock { $0.append(threat) }
+        })
+        let dsk = DSK(monitor: monitor)
+
+        _ = dsk.performCheck()
+        let standardFlush = expectation(description: "standard")
+        DispatchQueue.main.async { standardFlush.fulfill() }
+        wait(for: [standardFlush], timeout: 2)
+        XCTAssertTrue(fired.withLock { $0 }.isEmpty)
+
+        let policy = ConfidencePolicy(confirmedThreshold: 0.4)
+        dsk.riskContext(RiskContext(confidencePolicy: policy))
+        XCTAssertEqual(monitor.confidencePolicy, policy)
+
+        _ = dsk.performCheck()
+        let policyFlush = expectation(description: "policy")
+        DispatchQueue.main.async { policyFlush.fulfill() }
+        wait(for: [policyFlush], timeout: 2)
+        XCTAssertEqual(fired.withLock { $0 }, [.jailbreak])
+    }
+
+    func testMonitorAppliesMinimumConfidenceFromConfiguredPolicyToConfirmedCountermeasure() {
+        struct Strong: Detector { let threat = SecurityThreat.jailbreak; func run() -> [String]? { ["forkSucceeded"] } }
+        let fired = LockedState<[SecurityThreat]>([])
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [Strong()])
+        monitor.checkCoalescingWindow = 0
+        monitor.addCountermeasure(Countermeasure(trigger: .confirmed(minimumSeverity: .critical), throttled: false) { threat in
+            fired.withLock { $0.append(threat) }
+        })
+        let dsk = DSK(monitor: monitor)
+        dsk.riskContext(RiskContext(confidencePolicy: ConfidencePolicy(minimumConfidence: 0.99)))
+
+        _ = dsk.performCheck()
+        let done = expectation(description: "main")
+        DispatchQueue.main.async { done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertTrue(fired.withLock { $0 }.isEmpty)
+    }
 }
 
 final class FridaThreadTests: XCTestCase {

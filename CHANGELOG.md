@@ -63,6 +63,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Removed the macOS platform and the `dsk-scan` executable product.
 
 ### Fixed
+- `.confirmed(...)` countermeasures now evaluate threats with the `ConfidencePolicy` from the active `RiskContext` instead of always using `.standard`. `SecurityMonitor.confidencePolicy` exposes the policy directly.
 - Stopping or deallocating one `SecurityMonitor` no longer switches off the screenshot, clipboard, external-display and keyboard observers another monitor still needs; observers are now reference counted.
 - Creating a `SecurityMonitor` with `attestationPersistenceEnabled` off no longer turns attestation persistence off for the whole process.
 - False positives on stock iOS from `/Library/LaunchDaemons` and the `apple-magnifier://` scheme.

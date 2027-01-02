@@ -22,6 +22,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var lastCycleThreats: Set<SecurityThreat> = []
         var lastThreatCallbackTime: [SecurityThreat: Date] = [:]
         var threatCallbackThrottleInterval: TimeInterval = 300
+        var confidencePolicy: ConfidencePolicy = .standard
 
         var onStatusChange: ((SecurityStatus) -> Void)?
         var onThreatDetected: ((SecurityThreat) -> Void)?
@@ -136,6 +137,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public var threatCallbackThrottleInterval: TimeInterval {
         get { state.withLock { $0.threatCallbackThrottleInterval } }
         set { state.withLock { $0.threatCallbackThrottleInterval = newValue } }
+    }
+
+    public var confidencePolicy: ConfidencePolicy {
+        get { state.withLock { $0.confidencePolicy } }
+        set { state.withLock { $0.confidencePolicy = newValue } }
     }
 
     public var screenRecordingProvider: ScreenRecordingProvider? {
