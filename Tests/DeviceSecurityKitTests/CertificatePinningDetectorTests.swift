@@ -62,6 +62,6 @@ final class CertificatePinningDetectorTests: XCTestCase {
     // MARK: - Detector (smoke test — can't fully test in simulator)
 
     func testIsPinningBypassed_returnsBoolean() {
-        let _ = DSKU11.isPinningBypassed()
+        _ = DSKU11.isPinningBypassed()
     }
 }

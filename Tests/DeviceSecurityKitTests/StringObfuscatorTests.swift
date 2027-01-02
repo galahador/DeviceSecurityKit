@@ -37,9 +37,9 @@ final class StringObfuscatorTests: XCTestCase {
         let original = "FridaGadget"
         let encoded = obfuscator.conceal(original)
         let originalBytes = Array(original.utf8)
-        
+
         XCTAssertNotEqual(encoded.count, originalBytes.count)
-        
+
         let payload = Array(encoded.dropFirst(4))
         XCTAssertNotEqual(payload, originalBytes)
     }
@@ -86,10 +86,10 @@ final class StringObfuscatorTests: XCTestCase {
         let plaintext = Array(original.utf8)
 
         var matchCount = 0
-        for i in 0..<plaintext.count {
-            if payload[i] == plaintext[i] { matchCount += 1 }
+        for i in 0..<plaintext.count where payload[i] == plaintext[i] {
+            matchCount += 1
         }
-        
+
         XCTAssertLessThan(matchCount, plaintext.count / 2,
                           "Too many payload bytes match plaintext — weak key stream")
     }
@@ -104,8 +104,8 @@ final class StringObfuscatorTests: XCTestCase {
 
         // At least half the bytes should differ (strong diffusion)
         var diffCount = 0
-        for i in 0..<payloadA.count {
-            if payloadA[i] != payloadB[i] { diffCount += 1 }
+        for i in 0..<payloadA.count where payloadA[i] != payloadB[i] {
+            diffCount += 1
         }
         XCTAssertGreaterThan(diffCount, payloadA.count / 2,
                              "Salt change should cascade — most payload bytes must differ")

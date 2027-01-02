@@ -29,11 +29,9 @@ internal struct ProxyConfigurationChecker {
         guard let rawSettings = CFNetworkCopySystemProxySettings() else { return false }
         let settings = rawSettings.takeRetainedValue() as NSDictionary
 
-        for key in enableKeys {
-            if (settings[key] as? Int) == 1 {
-                logger.warning("Proxy enabled — key: \(SecurityLogger.redact(key))")
-                return true
-            }
+        for key in enableKeys where (settings[key] as? Int) == 1 {
+            logger.warning("Proxy enabled — key: \(SecurityLogger.redact(key))")
+            return true
         }
 
         for key in hostKeys {

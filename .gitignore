@@ -33,3 +33,5 @@
 
 .DS_Store
 
+
+.swiftpm/xcode/xcshareddata/

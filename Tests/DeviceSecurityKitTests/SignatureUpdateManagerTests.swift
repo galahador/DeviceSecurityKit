@@ -14,7 +14,7 @@ private struct TestEnvelope: Codable {
     let signature: Data
 }
 
-private final class StubURLProtocol: URLProtocol {
+private class StubURLProtocol: URLProtocol {
     static var responseData: Data = Data()
     static var statusCode = 200
 

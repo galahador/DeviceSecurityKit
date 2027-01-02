@@ -12,7 +12,7 @@ public struct SecurityLoggerConfiguration: @unchecked Sendable {
     public let enableConsoleOutput: Bool
     public let enableSystemLogging: Bool
     public let customOutputHandler: ((String, SecurityLogger.LogLevel) -> Void)?
-    
+
     public init(
         enableLogging: Bool = true,
         logLevel: SecurityLogger.LogLevel = .debug,
@@ -26,16 +26,16 @@ public struct SecurityLoggerConfiguration: @unchecked Sendable {
         self.enableSystemLogging = enableSystemLogging
         self.customOutputHandler = customOutputHandler
     }
-    
+
     public static let `default` = SecurityLoggerConfiguration()
-    
+
     public static let silent = SecurityLoggerConfiguration(
         enableLogging: false,
         logLevel: .error,
         enableConsoleOutput: false,
         enableSystemLogging: false
     )
-    
+
     public static let production = SecurityLoggerConfiguration(
         enableLogging: true,
         logLevel: .warning,

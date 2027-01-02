@@ -48,7 +48,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
     public var rwxMemoryCheckEnabled: Bool
     public var expectedBundleID: String?
     public var optInChecks: Set<SecurityThreat>
-    
+
     public init(
         jailbreakCheckEnabled: Bool = true,
         debuggerCheckEnabled: Bool = true,
@@ -132,12 +132,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         self.expectedBundleID = expectedBundleID
         self.optInChecks = optInChecks
     }
-    
+
     // MARK: - Presets
     public static let `default` = DeviceSecurityConfiguration()
-    
+
     public static let jailbreakOnly = disabled.withJailbreakCheck(true)
-    
+
     public static let production = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: true,
         debuggerCheckEnabled: true,
@@ -156,12 +156,12 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         screenshotDetectionEnabled: true,
         dylibInjectionDetectionEnabled: true
     )
-    
+
     public static let staging = production
         .withAttestationCheck(false)
         .withAntiRepackagingCheck(false)
         .withThreatHistoryPersistence(true)
-    
+
     public static let all = DeviceSecurityConfiguration(
         attestationCheckEnabled: true,
         attestationPersistenceEnabled: true,
@@ -178,11 +178,11 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         rwxMemoryCheckEnabled: true,
         optInChecks: Set(ThreatCatalog.all.filter(\.isOptIn).map(\.threat))
     )
-    
+
     public static func custom(_ build: (DeviceSecurityConfiguration) -> DeviceSecurityConfiguration) -> DeviceSecurityConfiguration {
         build(.disabled)
     }
-    
+
     public static let minimal = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: true,
         debuggerCheckEnabled: true,
@@ -199,7 +199,7 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         screenshotDetectionEnabled: false,
         dylibInjectionDetectionEnabled: false
     )
-    
+
     public static let disabled = DeviceSecurityConfiguration(
         jailbreakCheckEnabled: false,
         debuggerCheckEnabled: false,
@@ -224,51 +224,51 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         externalDisplayDetectionEnabled: false,
         keyboardExtensionDetectionEnabled: false
     )
-    
+
     // MARK: - Builder Pattern
-    
+
     public func withJailbreakCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.jailbreakCheckEnabled = enabled
         return config
     }
-    
+
     public func withDebuggerCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.debuggerCheckEnabled = enabled
         return config
     }
-    
+
     public func withEmulatorCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.emulatorCheckEnabled = enabled
         return config
     }
-    
+
     public func withReverseEngineeringCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.reverseEngineeringCheckEnabled = enabled
         return config
     }
-    
+
     public func withScreenRecordingCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.screenRecordingCheckEnabled = enabled
         return config
     }
-    
+
     public func withHookDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.hookDetectionEnabled = enabled
         return config
     }
-    
+
     public func withPinningBypassDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.pinningBypassDetectionEnabled = enabled
         return config
     }
-    
+
     public func withVPNProxyDetection(_ enabled: Bool, allowedBundleIDs: [String]? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.vpnProxyDetectionEnabled = enabled
@@ -277,20 +277,20 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         }
         return config
     }
-    
+
     public func withAppIntegrityCheck(_ enabled: Bool, expectedTeamID: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
         config.appIntegrityCheckEnabled = enabled
         if let expectedTeamID { config.expectedTeamID = expectedTeamID }
         return config
     }
-    
+
     public func withSwizzlingDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.swizzlingDetectionEnabled = enabled
         return config
     }
-    
+
     public func withFridaDetection(_ enabled: Bool,
                                    portScanEnabled: Bool? = nil,
                                    customPorts: [UInt16]? = nil) -> DeviceSecurityConfiguration {
@@ -304,19 +304,19 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         }
         return config
     }
-    
+
     public func withAttestationCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.attestationCheckEnabled = enabled
         return config
     }
-    
+
     public func withAttestationPersistence(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.attestationPersistenceEnabled = enabled
         return config
     }
-    
+
     public func withAntiRepackagingCheck(_ enabled: Bool,
                                          expectedCertificateHash: String? = nil) -> DeviceSecurityConfiguration {
         var config = self
@@ -324,67 +324,67 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         if let expectedCertificateHash { config.expectedCertificateHash = expectedCertificateHash }
         return config
     }
-    
+
     public func withScreenshotDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.screenshotDetectionEnabled = enabled
         return config
     }
-    
+
     public func withDylibInjectionDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.dylibInjectionDetectionEnabled = enabled
         return config
     }
-    
+
     public func withDetectorTimeout(_ timeout: TimeInterval) -> DeviceSecurityConfiguration {
         var config = self
         config.detectorTimeout = timeout
         return config
     }
-    
+
     public func withExpectedTeamID(_ teamID: String?) -> DeviceSecurityConfiguration {
         var config = self
         config.expectedTeamID = teamID
         return config
     }
-    
+
     public func withExpectedFileHashes(_ hashes: [String: String]) -> DeviceSecurityConfiguration {
         var config = self
         config.expectedFileHashes = hashes
         return config
     }
-    
+
     public func withThreatHistoryPersistence(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.threatHistoryPersistenceEnabled = enabled
         return config
     }
-    
+
     public func withMDMDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.mdmDetectionEnabled = enabled
         return config
     }
-    
+
     public func withClipboardMonitoring(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.clipboardMonitoringEnabled = enabled
         return config
     }
-    
+
     public func withExternalDisplayDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.externalDisplayDetectionEnabled = enabled
         return config
     }
-    
+
     public func withJailbreakForkCheck(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.jailbreakForkCheckEnabled = enabled
         return config
     }
-    
+
     public func withFlagDetectorTimeouts(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.flagDetectorTimeouts = enabled
@@ -448,13 +448,13 @@ public struct DeviceSecurityConfiguration: Hashable, Codable, Sendable {
         config.enforceInDebugBuilds = enabled
         return config
     }
-    
+
     public func withPrivacy(_ policy: PrivacyPolicy) -> DeviceSecurityConfiguration {
         var config = self
         config.privacy = policy
         return config
     }
-    
+
     public func withKeyboardExtensionDetection(_ enabled: Bool) -> DeviceSecurityConfiguration {
         var config = self
         config.keyboardExtensionDetectionEnabled = enabled

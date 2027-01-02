@@ -73,11 +73,9 @@ final class DSKU02 {
         }
 
         let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-        for symbol in fridaSymbols {
-            if dlsym(rtldDefault, symbol) != nil {
-                logger.warning("Frida symbol present in process memory")
-                evidence.append("fridaSymbol(\"\(symbol)\")")
-            }
+        for symbol in fridaSymbols where dlsym(rtldDefault, symbol) != nil {
+            logger.warning("Frida symbol present in process memory")
+            evidence.append("fridaSymbol(\"\(symbol)\")")
         }
 
         if portScanEnabled {
@@ -131,7 +129,7 @@ final class DSKU02 {
             }
             guard result == KERN_SUCCESS else { continue }
             let name = withUnsafeBytes(of: &info.pth_name) { raw in
-                String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+                String(bytes: raw.prefix { $0 != 0 }, encoding: .utf8) ?? ""
             }
             if isFridaThreadName(name) { evidence.append("fridaThread(\"\(name)\")") }
         }
@@ -140,7 +138,6 @@ final class DSKU02 {
     }
 
     // MARK: - Private
-
 
     // The generic "frida" marker in `checkLoadedLibraries` misses Gadget
     private static func checkGadgetArtifacts(_ images: [String]) -> Bool {
@@ -165,15 +162,12 @@ final class DSKU02 {
         return false
     }
 
-
     private static func checkGadgetLoadedImages(_ images: [String]) -> Bool {
         for image in images {
             let name = image.lowercased()
-            for marker in gadgetMarkers {
-                if name.contains(marker) {
-                    logger.warning("Frida Gadget library detected in loaded images: \(SecurityLogger.redact(name))")
-                    return true
-                }
+            for marker in gadgetMarkers where name.contains(marker) {
+                logger.warning("Frida Gadget library detected in loaded images: \(SecurityLogger.redact(name))")
+                return true
             }
         }
         return false
@@ -201,16 +195,13 @@ final class DSKU02 {
             if scanned > scanLimit { break }
 
             let lower = item.lowercased()
-            for marker in configMarkers {
-                if lower.contains(marker) {
-                    logger.warning("Frida Gadget config artifact detected in app bundle: \(SecurityLogger.redact(item))")
-                    return true
-                }
+            for marker in configMarkers where lower.contains(marker) {
+                logger.warning("Frida Gadget config artifact detected in app bundle: \(SecurityLogger.redact(item))")
+                return true
             }
         }
         return false
     }
-
 
     private static func openFridaPorts(ports: [UInt16]) -> [UInt16] {
         let now = Date()

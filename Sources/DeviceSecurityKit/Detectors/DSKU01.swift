@@ -39,11 +39,11 @@ final class DSKU01 {
             "\(preboot)/\(entry)/\(jailbreakMarkerFile)"
         }
     }
-    
+
     // MARK: - Private Properties
     private static let jailbreakListOptions = JailbreakListOptions()
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
-    
+
     // MARK: - URL Scheme Checker
     private static let urlSchemeCheckTimeout: TimeInterval = 1.0
 
@@ -62,7 +62,7 @@ final class DSKU01 {
         return nil
 #endif
     }
-    
+
     private static var filesystemPaths: [String] {
 #if targetEnvironment(simulator)
         return []
@@ -79,7 +79,7 @@ final class DSKU01 {
     }
 
     // MARK: - Public
-    
+
     public static func isJailbroken() -> Bool {
         isJailbroken(includeForkCheck: false)
     }
@@ -87,11 +87,11 @@ final class DSKU01 {
     public static func isJailbroken(includeForkCheck: Bool) -> Bool {
         !getDetectionDetails(includeForkCheck: includeForkCheck).isEmpty
     }
-    
+
     public static func getDetectionDetails(includeForkCheck: Bool = false) -> [String] {
         var evidence: [String] = []
         evidence.append(contentsOf: collectFileEvidence())
-        if checkSandboxIntegrity()  { evidence.append(Constants.evidenceSandboxEscape) }
+        if checkSandboxIntegrity() { evidence.append(Constants.evidenceSandboxEscape) }
         if includeForkCheck && checkForkCapability() { evidence.append(Constants.evidenceForkSucceeded) }
         evidence.append(contentsOf: collectURLSchemeEvidence())
         evidence.append(contentsOf: collectEnvVarEvidence())
@@ -132,10 +132,8 @@ final class DSKU01 {
         return []
 #else
         var found: [String] = []
-        for envVar in jailbreakListOptions.suspiciousVars {
-            if isSuspiciousEnvVar(envVar) {
-                found.append(Constants.envVarEvidence(envVar))
-            }
+        for envVar in jailbreakListOptions.suspiciousVars where isSuspiciousEnvVar(envVar) {
+            found.append(Constants.envVarEvidence(envVar))
         }
         return found
 #endif
@@ -189,10 +187,10 @@ final class DSKU01 {
                 continue
             }
         }
-        
+
         return false
     }
-    
+
     static func isSymbolicLink(_ path: String) -> Bool {
         var buffer = [CChar](repeating: 0, count: 1)
         return readlink(path, &buffer, buffer.count) >= 0
@@ -224,6 +222,6 @@ final class DSKU01 {
         return false
 #endif
     }
-    
+
     private static let prebootPath = StringObfuscator.shared.reveal([0xA9, 0x23, 0x82, 0x28, 0x8C, 0x15, 0xC7, 0x4C, 0xBB, 0x96, 0x9A, 0xA2, 0x84, 0xDB, 0x6D, 0x57, 0x49, 0x28, 0xAC, 0x48])
 }

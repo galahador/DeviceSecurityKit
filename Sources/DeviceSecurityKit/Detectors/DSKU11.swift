@@ -108,11 +108,9 @@ final class DSKU11 {
             guard let rawName = _dyld_get_image_name(i) else { continue }
             let imageName = String(cString: rawName).lowercased()
 
-            for lib in sslBypassLibraries {
-                if imageName.contains(lib.lowercased()) {
-                    logger.warning("SSL bypass library detected: \(SecurityLogger.redact(imageName))")
-                    return true
-                }
+            for lib in sslBypassLibraries where imageName.contains(lib.lowercased()) {
+                logger.warning("SSL bypass library detected: \(SecurityLogger.redact(imageName))")
+                return true
             }
         }
 

@@ -7,7 +7,6 @@
 
 import Foundation
 import Darwin
-import Darwin.C
 import MachO
 
 final class DSKU03 {
@@ -72,7 +71,7 @@ final class DSKU03 {
             "New exception port handler detected: \(signatures)"
         }
     }
-    
+
     // MARK: - Public
     private static let timingThresholdStorage = LockedState<UInt64>(10)
 
@@ -85,7 +84,7 @@ final class DSKU03 {
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let debuggerDetectorList = DebuggerDetectorList()
     private static let exceptionPortBaseline = LockedState<Set<String>?>(nil)
-    
+
     // MARK: - PT_DENY_ATTACH Hardening
 #if !DEBUG
     private static let denyAttachApplied: Void = {
@@ -100,7 +99,7 @@ final class DSKU03 {
         _ = denyAttachApplied
 #endif
     }
-    
+
     private static func runAllChecks(includePtrace: Bool = true) -> [(String, Bool)] {
         let hardware = checkHardwareDebugRegisters()
         var checks: [(String, Bool)] = [
@@ -134,10 +133,8 @@ final class DSKU03 {
         let detectionResults = runAllChecks()
 
 #if DEBUG
-        for (method, detected) in detectionResults {
-            if detected {
-                logger.debug(Constants.methodTriggered(method))
-            }
+        for (method, detected) in detectionResults where detected {
+            logger.debug(Constants.methodTriggered(method))
         }
         return false
 #else
@@ -149,7 +146,7 @@ final class DSKU03 {
         return isAttached
 #endif
     }
-    
+
     public static func getDetectionResults() -> [String: Bool] {
         Dictionary(uniqueKeysWithValues: runAllChecks().map { ($0.0, $0.1) })
     }
@@ -194,87 +191,87 @@ final class DSKU03 {
         return (false, false)
 #endif
     }
-    
+
     private static func checkDebuggerWithSysctl() -> Bool {
         var info = kinfo_proc()
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
         var size = MemoryLayout<kinfo_proc>.stride
-        
+
         let result = sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
-        
+
         guard result == 0 else {
             logger.error(Constants.sysctlFailed(result, errno))
             return false
         }
-        
+
         guard size >= MemoryLayout<kinfo_proc>.stride else {
             logger.error(Constants.sysctlInsufficient(size))
             return false
         }
-        
+
         let isTraced = (info.kp_proc.p_flag & P_TRACED) != 0
         if isTraced {
             logger.info(Constants.ptracedFlag)
         }
-        
+
         return isTraced
     }
-    
+
     private static func checkDebuggerWithPtrace() -> Bool {
 #if !DEBUG
         let PT_DENY_ATTACH: Int32 = 31
-        
+
         let originalErrno = errno
         errno = 0
-        
+
         let result = ptrace(PT_DENY_ATTACH, 0, nil, 0)
-        
+
         let ptraceErrno = errno
         errno = originalErrno
-        
+
         let detected = result == -1 && ptraceErrno == EBUSY
         if detected {
             logger.info(Constants.ptraceTriggered(ptraceErrno))
         }
-        
+
         return detected
 #else
         return false
 #endif
     }
-    
+
     private static func checkDebuggerWithGetppid() -> Bool {
         let parentPid = getppid()
-        
+
         guard parentPid > 0 else {
             logger.error(Constants.invalidParentPid(parentPid))
             return false
         }
-        
+
         var info = kinfo_proc()
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, parentPid]
         var size = MemoryLayout<kinfo_proc>.stride
-        
+
         let result = sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0)
-        
+
         guard result == 0 else {
             logger.error(Constants.parentInfoFailed(result))
             return false
         }
-        
+
         let processName = withUnsafePointer(to: &info.kp_proc.p_comm) { ptr in
             let buffer = UnsafeRawPointer(ptr).assumingMemoryBound(to: CChar.self)
             return String(cString: buffer)
         }
-        
+
         let detected = debuggerDetectorList.suspiciousNames.contains(processName.lowercased())
         if detected {
             logger.info(Constants.suspiciousParent(SecurityLogger.redact(processName)))
         }
-        
+
         return detected
     }
-    
+
     private static func checkDebuggerEnvironment() -> Bool {
         for envVar in debuggerDetectorList.suspiciousEnvVars {
             if let value = getenv(envVar) {
@@ -283,16 +280,16 @@ final class DSKU03 {
                 return true
             }
         }
-        
+
         return false
     }
-    
+
     private static func checkTimingAnalysis() -> Bool {
 #if !DEBUG
         let iterations = 1000
         let sampleCount = 10
 
-        //calibrates for device speed, thermal state, and CPU load.
+        // calibrates for device speed, thermal state, and CPU load.
         var baselines = [UInt64]()
         baselines.reserveCapacity(sampleCount)
         for _ in 0..<sampleCount {
@@ -336,7 +333,7 @@ final class DSKU03 {
         return false
 #endif
     }
-    
+
     private static func checkBreakpointDetection() -> Bool {
 #if !DEBUG
         let targets: [UnsafeRawPointer] = [
@@ -354,7 +351,7 @@ final class DSKU03 {
             let instructions = funcPtr.assumingMemoryBound(to: UInt32.self)
             for i in 0..<scanDepth {
                 let instr = instructions.advanced(by: i).pointee
-                
+
                 if instr == 0xD4200000 {
                     logger.info(Constants.arm64Breakpoint)
                     return true
@@ -411,11 +408,9 @@ final class DSKU03 {
         }
 
         var signatures = Set<String>()
-        for i in 0..<Int(maskCount) {
-            if ports[i] != mach_port_t(MACH_PORT_NULL) {
-                signatures.insert(Constants.exceptionPortSignature(masks[i], behaviors[i], flavors[i]))
-                mach_port_deallocate(mach_task_self_, ports[i])
-            }
+        for i in 0..<Int(maskCount) where ports[i] != mach_port_t(MACH_PORT_NULL) {
+            signatures.insert(Constants.exceptionPortSignature(masks[i], behaviors[i], flavors[i]))
+            mach_port_deallocate(mach_task_self_, ports[i])
         }
 
         let added: Set<String> = exceptionPortBaseline.withLock { stored in
@@ -441,16 +436,16 @@ private struct PtraceConstants {
 
 private func ptrace(_ request: Int32, _ pid: pid_t, _ addr: UnsafeMutableRawPointer?, _ data: Int32) -> Int32 {
     typealias PtraceType = @convention(c) (Int32, pid_t, UnsafeMutableRawPointer?, Int32) -> Int32
-    
+
     guard let handle = dlopen(nil, RTLD_NOW) else {
         return -1
     }
     defer { dlclose(handle) }
-    
+
     guard let sym = dlsym(handle, PtraceConstants.symbol) else {
         return -1
     }
-    
+
     let ptraceFunc = unsafeBitCast(sym, to: PtraceType.self)
     return ptraceFunc(request, pid, addr, data)
 }
