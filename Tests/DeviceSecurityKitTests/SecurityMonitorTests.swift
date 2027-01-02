@@ -133,6 +133,40 @@ final class SecurityMonitorTests: XCTestCase {
         wait(for: [exp], timeout: 1.0)
     }
 
+    func testSchedulePersist_doesNotRetainMonitor() {
+        var monitor: SecurityMonitor? = SecurityMonitor(
+            configuration: .disabled.withThreatHistoryPersistence(true),
+            storageNamespace: "tests.persist.weak"
+        )
+        weak var weakMonitor = monitor
+        monitor?.state.withLock { $0.lastPersistDate = Date() }
+        monitor?.schedulePersist()
+        XCTAssertNotNil(weakMonitor)
+        monitor = nil
+        XCTAssertNil(weakMonitor)
+    }
+
+    func testSchedulePersist_staleWorkItemDoesNotClearNewerPendingItem() {
+        let monitor = SecurityMonitor(
+            configuration: .disabled.withThreatHistoryPersistence(true),
+            storageNamespace: "tests.persist.stale"
+        )
+        monitor.state.withLock { $0.lastPersistDate = Date() }
+        monitor.schedulePersist()
+        let stale = monitor.state.withLock { $0.pendingPersist }
+        XCTAssertNotNil(stale)
+
+        monitor.clearThreatHistory()
+        XCTAssertNil(monitor.state.withLock { $0.pendingPersist })
+
+        monitor.schedulePersist()
+        let fresh = monitor.state.withLock { $0.pendingPersist }
+        XCTAssertNotNil(fresh)
+
+        stale?.perform()
+        XCTAssertTrue(monitor.state.withLock { $0.pendingPersist } === fresh)
+    }
+
     // MARK: - Callbacks
 
     func testOnStatusChange_returnsMonitor() {

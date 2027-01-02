@@ -36,6 +36,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
         var threatHistory: [ThreatEvent] = []
         var threatHistoryMaxSize = 100
         var pendingPersist: DispatchWorkItem?
+        var persistGeneration = 0
         var lastPersistDate = Date.distantPast
 
         var lastDetectorDiagnostics: [String: DetectorDiagnostic] = [:]
@@ -174,6 +175,7 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public func clearThreatHistory() {
         let (persistenceEnabled, pending) = state.withLock { s -> (Bool, DispatchWorkItem?) in
             s.threatHistory.removeAll()
+            s.persistGeneration += 1
             let pending = s.pendingPersist
             s.pendingPersist = nil
             return (s.configuration.threatHistoryPersistenceEnabled, pending)
@@ -191,13 +193,18 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     func schedulePersist() {
         let (item, delay) = state.withLock { s -> (DispatchWorkItem, TimeInterval) in
             s.pendingPersist?.cancel()
-            let item = DispatchWorkItem { [self] in
-                let history = state.withLock { s -> [ThreatEvent] in
+            s.persistGeneration += 1
+            let generation = s.persistGeneration
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                let history = self.state.withLock { s -> [ThreatEvent]? in
+                    guard s.persistGeneration == generation else { return nil }
                     s.pendingPersist = nil
                     s.lastPersistDate = Date()
                     return s.threatHistory
                 }
-                historyStore.save(history)
+                guard let history else { return }
+                self.historyStore.save(history)
             }
             s.pendingPersist = item
             return (item, max(0, Self.persistMinInterval - Date().timeIntervalSince(s.lastPersistDate)))
@@ -225,6 +232,13 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     }
 
     deinit {
+        let pending = state.withLock { s -> DispatchWorkItem? in
+            s.persistGeneration += 1
+            let pending = s.pendingPersist
+            s.pendingPersist = nil
+            return pending
+        }
+        pending?.cancel()
         stopMonitoring()
     }
 
