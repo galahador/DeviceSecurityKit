@@ -400,6 +400,38 @@ final class SecurityMonitorTests: XCTestCase {
         XCTAssertTrue(monitor.threatHistory.isEmpty)
     }
 
+    func testConfigure_whileMonitoring_replacesActiveTimer() {
+        let monitor = SecurityMonitor(configuration: .disabled)
+        monitor.monitoringInterval = 60.0
+        monitor.startMonitoring()
+        defer { monitor.stopMonitoring() }
+
+        waitUntil { monitor.state.withLock { $0.timer != nil } }
+        let original = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } }
+        XCTAssertNotNil(original)
+
+        monitor.configure(.disabled)
+        waitUntil { monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original }
+        let replaced = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original
+        XCTAssertTrue(replaced)
+    }
+
+    func testMonitoringInterval_whileMonitoring_replacesActiveTimer() {
+        let monitor = SecurityMonitor(configuration: .disabled)
+        monitor.monitoringInterval = 60.0
+        monitor.startMonitoring()
+        defer { monitor.stopMonitoring() }
+
+        waitUntil { monitor.state.withLock { $0.timer != nil } }
+        let original = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } }
+        XCTAssertNotNil(original)
+
+        monitor.monitoringInterval = 30.0
+        waitUntil { monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original }
+        let replaced = monitor.state.withLock { s in s.timer.map { $0 as AnyObject } } !== original
+        XCTAssertTrue(replaced)
+    }
+
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline {

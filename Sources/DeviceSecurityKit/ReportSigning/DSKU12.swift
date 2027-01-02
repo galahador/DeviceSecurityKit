@@ -61,8 +61,12 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
 
     private func migrateAccessibility() {
         guard !accessibilityMigrated else { return }
+        let status = SecItemUpdate(
+            identityQuery as CFDictionary,
+            [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary
+        )
+        guard status == errSecSuccess || status == errSecItemNotFound else { return }
         accessibilityMigrated = true
-        SecItemUpdate(identityQuery as CFDictionary, [kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
     }
 
     private func readStoredKey() throws -> Data? {

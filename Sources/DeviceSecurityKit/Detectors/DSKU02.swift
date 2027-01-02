@@ -14,7 +14,7 @@ final class DSKU02 {
     private static let logger = SecurityLogger.security(subsystem: "DSKU02")
     private static let o = StringObfuscator.shared
     private static let cacheQueue = DispatchQueue(label: "c5add0ffc485", attributes: .concurrent)
-    private static var _portCheckCache: (date: Date, result: Bool, processCount: Int)?
+    private static var _portCheckCache: (date: Date, ports: [UInt16], openPorts: [UInt16], processCount: Int)?
 
     public static var portCheckCacheInterval: TimeInterval = 5
 
@@ -76,13 +76,8 @@ final class DSKU02 {
 
         if portScanEnabled {
             let portsToScan = ports ?? defaultPorts
-            let ipAddr = localhostAddress
-            if ipAddr != in_addr_t(0xFFFF_FFFF) {
-                for port in portsToScan {
-                    if isPortOpen(port, ipAddr: ipAddr) {
-                        evidence.append("openPort(\(port))")
-                    }
-                }
+            for port in openFridaPorts(ports: portsToScan) {
+                evidence.append("openPort(\(port))")
             }
         }
 
@@ -226,24 +221,29 @@ final class DSKU02 {
     }
 
     private static func checkFridaPort(ports: [UInt16]) -> Bool {
+        !openFridaPorts(ports: ports).isEmpty
+    }
+
+    private static func openFridaPorts(ports: [UInt16]) -> [UInt16] {
         let now = Date()
         let currentProcessCount = getProcessCount()
 
-        let cached: Bool? = cacheQueue.sync(flags: .barrier) {
+        let cached: [UInt16]? = cacheQueue.sync(flags: .barrier) {
             if let entry = _portCheckCache,
                now.timeIntervalSince(entry.date) < portCheckCacheInterval,
-               entry.processCount == currentProcessCount {
-                return entry.result
+               entry.processCount == currentProcessCount,
+               entry.ports == ports {
+                return entry.openPorts
             }
             return nil
         }
         if let cached { return cached }
 
-        let result = performPortCheck(ports: ports)
+        let openPorts = performPortCheck(ports: ports)
         cacheQueue.sync(flags: .barrier) {
-            _portCheckCache = (now, result, currentProcessCount)
+            _portCheckCache = (now, ports, openPorts, currentProcessCount)
         }
-        return result
+        return openPorts
     }
 
     private static func getProcessCount() -> Int {
@@ -253,17 +253,15 @@ final class DSKU02 {
         return size / MemoryLayout<kinfo_proc>.stride
     }
 
-    private static func performPortCheck(ports: [UInt16]) -> Bool {
+    private static func performPortCheck(ports: [UInt16]) -> [UInt16] {
         let ipAddr = localhostAddress
-        guard ipAddr != in_addr_t(0xFFFF_FFFF) else { return false }
+        guard ipAddr != in_addr_t(0xFFFF_FFFF) else { return [] }
 
-        for port in ports {
-            if isPortOpen(port, ipAddr: ipAddr) {
-                logger.warning("Frida server detected: open port on localhost")
-                return true
-            }
+        let openPorts = ports.filter { isPortOpen($0, ipAddr: ipAddr) }
+        if !openPorts.isEmpty {
+            logger.warning("Frida server detected: open port on localhost")
         }
-        return false
+        return openPorts
     }
 
     private static func isPortOpen(_ port: UInt16, ipAddr: in_addr_t) -> Bool {

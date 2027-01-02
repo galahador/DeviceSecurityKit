@@ -113,10 +113,14 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
     public var monitoringInterval: TimeInterval {
         get { state.withLock { $0.baseInterval } }
         set {
-            state.withLock {
-                $0.baseInterval = newValue
-                $0.currentInterval = newValue
-                $0.consecutiveCleanCycles = 0
+            let monitoring = state.withLock { s -> Bool in
+                s.baseInterval = newValue
+                s.currentInterval = newValue
+                s.consecutiveCleanCycles = 0
+                return s.isMonitoring
+            }
+            if monitoring {
+                timerQueue.async { [weak self] in self?.scheduleNextCheck() }
             }
         }
     }
@@ -271,7 +275,11 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
         if monitoring {
             syncObservers(to: configuration)
-            timerQueue.async { [weak self] in self?.runChecks() }
+            timerQueue.async { [weak self] in
+                guard let self else { return }
+                self.runChecks()
+                self.scheduleNextCheck()
+            }
         }
     }
 

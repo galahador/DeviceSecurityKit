@@ -58,6 +58,10 @@ final class DSKU04 {
     
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let LC_LAZY_LOAD_DYLIB: UInt32 = 0x20
+#if !DEBUG
+    private static let envVarName = StringObfuscator.shared.reveal(Constants.envVarBytes)
+    private static let forceFlatNamespaceName = StringObfuscator.shared.reveal(Constants.forceFlatNamespaceBytes)
+#endif
 
     public static func isDylibInjected() -> Bool {
 #if targetEnvironment(simulator)
@@ -74,13 +78,11 @@ final class DSKU04 {
         var evidence: [String] = []
 
 #if !DEBUG
-        let o = StringObfuscator.shared
-        let envVar = o.reveal(Constants.envVarBytes)
-        if let value = unexpectedInsertedLibraries(envVar) {
-            evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, Constants.assignment(envVar, value)))
+        if let value = unexpectedInsertedLibraries(envVarName) {
+            evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, Constants.assignment(envVarName, value)))
         }
         if forceFlatNamespaceSet() {
-            evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, o.reveal(Constants.forceFlatNamespaceBytes)))
+            evidence.append(Constants.evidence(Constants.evidenceEnvVarLabel, forceFlatNamespaceName))
         }
 #endif
 
@@ -137,9 +139,7 @@ final class DSKU04 {
 #if DEBUG
         return false
 #else
-        let o = StringObfuscator.shared
-        let envVar = o.reveal(Constants.envVarBytes)
-        if unexpectedInsertedLibraries(envVar) != nil {
+        if unexpectedInsertedLibraries(envVarName) != nil {
             logger.warning(Constants.logEnvVarSet)
             return true
         }
@@ -151,7 +151,7 @@ final class DSKU04 {
 #if DEBUG
         return false
 #else
-        return getenv(StringObfuscator.shared.reveal(Constants.forceFlatNamespaceBytes)) != nil
+        return getenv(forceFlatNamespaceName) != nil
 #endif
     }
 

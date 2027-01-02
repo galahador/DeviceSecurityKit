@@ -20,3 +20,7 @@ jobs:
           swiftlint lint
       - name: Run tests
         run: xcodebuild test -scheme DeviceSecurityKit-Package -destination 'platform=iOS Simulator,name=iPhone 16'
+      - name: Build Release (simulator)
+        run: xcodebuild build -scheme DeviceSecurityKit-Package -destination 'platform=iOS Simulator,name=iPhone 16' -configuration Release
+      - name: Build Release (device)
+        run: xcodebuild build -scheme DeviceSecurityKit-Package -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO
