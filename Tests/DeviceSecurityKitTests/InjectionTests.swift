@@ -73,13 +73,17 @@ final class InjectionTests: XCTestCase {
         let threat = SecurityThreat.jailbreak
         private let started = DispatchSemaphore(value: 0)
         private let release = DispatchSemaphore(value: 0)
+        private let finished = DispatchSemaphore(value: 0)
         private let calls = LockedState(0)
+
+        var callCount: Int { calls.withLock { $0 } }
 
         func run() -> [String]? {
             let call = calls.withLock { value -> Int in value += 1; return value }
             if call == 1 {
                 started.signal()
                 _ = release.wait(timeout: .now() + 5)
+                finished.signal()
             }
             return ["suspiciousPath(\"/x\")"]
         }
@@ -88,9 +92,18 @@ final class InjectionTests: XCTestCase {
             started.wait(timeout: .now() + 5) == .success
         }
 
+        func waitUntilFinished() -> Bool {
+            finished.wait(timeout: .now() + 5) == .success
+        }
+
         func allowToFinish() {
             release.signal()
         }
+    }
+
+    private func onMain<T>(_ body: () -> T) -> T {
+        if Thread.isMainThread { return body() }
+        return DispatchQueue.main.sync(execute: body)
     }
 
     func testWaiterAfterConfigureDuringInFlightCheck_doesNotReturnEmptyResult() {
@@ -119,6 +132,46 @@ final class InjectionTests: XCTestCase {
         wait(for: [firstDone, secondDone], timeout: 10)
 
         XCTAssertEqual(secondResult.withLock { $0 }?.threats, [.jailbreak])
+    }
+
+    func testMainThreadCheck_joinsInFlightCheckInsteadOfRunningDetectorsAgain() {
+        let detector = BlockingOnceDetector()
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [detector])
+        monitor.checkCoalescingWindow = 0
+
+        let firstDone = expectation(description: "first check")
+        DispatchQueue.global().async {
+            _ = monitor.performCheck()
+            firstDone.fulfill()
+        }
+        XCTAssertTrue(detector.waitUntilStarted())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+            detector.allowToFinish()
+        }
+
+        let result = onMain { monitor.performCheck() }
+
+        wait(for: [firstDone], timeout: 10)
+        XCTAssertEqual(result.threats, [.jailbreak])
+        XCTAssertEqual(detector.callCount, 1)
+    }
+
+    func testMainThreadCheck_skipsDetectorStillRunningFromTimedOutCycle() {
+        let detector = BlockingOnceDetector()
+        let config = DeviceSecurityConfiguration.disabled.withDetectorTimeout(0.05)
+        let monitor = SecurityMonitor(configuration: config, detectors: [detector])
+        monitor.checkCoalescingWindow = 0
+
+        XCTAssertTrue(checkOffMain(monitor).threats.isEmpty)
+
+        let result = onMain { monitor.performCheck() }
+
+        XCTAssertTrue(result.threats.isEmpty)
+        XCTAssertEqual(detector.callCount, 1)
+        XCTAssertEqual(monitor.lastDetectorDiagnostics[SecurityThreat.jailbreak.rawValue]?.timedOut, true)
+
+        detector.allowToFinish()
+        XCTAssertTrue(detector.waitUntilFinished())
     }
 
     func testIgnoredCheckRemovesOnlyThatEvidence() {

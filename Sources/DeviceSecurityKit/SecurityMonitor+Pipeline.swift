@@ -64,16 +64,17 @@ extension SecurityMonitor {
                         diagnostics: inout [String: DetectorDiagnostic],
                         _ body: @escaping () -> T) -> T? {
         let start = Date()
-        if Thread.isMainThread {
-            let value = body()
-            diagnostics[name] = DetectorDiagnostic(duration: Date().timeIntervalSince(start), timedOut: false)
-            return value
-        }
         let alreadyRunning = runningDetectors.withLock { !$0.insert(name).inserted }
         if alreadyRunning {
             diagnostics[name] = DetectorDiagnostic(duration: 0, timedOut: true)
             Self.logger.warning("Detector \(name) skipped, previous run still in progress")
             return nil
+        }
+        if Thread.isMainThread {
+            defer { runningDetectors.withLock { _ = $0.remove(name) } }
+            let value = body()
+            diagnostics[name] = DetectorDiagnostic(duration: Date().timeIntervalSince(start), timedOut: false)
+            return value
         }
         var result: T?
         let group = DispatchGroup()

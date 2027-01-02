@@ -296,21 +296,17 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
             var ownGroup: DispatchGroup?
             let epoch = _cacheEpoch
             if let inFlight = _inFlightCheckGroup {
-                if Thread.isMainThread {
-                    if let cached = _lastCheckResult {
-                        checkLock.unlock()
-                        return cached
-                    }
+                if Thread.isMainThread, let cached = _lastCheckResult {
                     checkLock.unlock()
-                } else {
-                    checkLock.unlock()
-                    inFlight.wait()
-                    checkLock.lock()
-                    let result = _lastCheckResult
-                    checkLock.unlock()
-                    if let result { return result }
-                    continue
+                    return cached
                 }
+                checkLock.unlock()
+                inFlight.wait()
+                checkLock.lock()
+                let result = _lastCheckResult
+                checkLock.unlock()
+                if let result { return result }
+                continue
             } else {
                 let group = DispatchGroup()
                 group.enter()
