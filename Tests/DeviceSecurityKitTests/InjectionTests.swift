@@ -69,6 +69,58 @@ final class InjectionTests: XCTestCase {
         XCTAssertTrue(monitor.currentThreats.contains(.mdmDetected))
     }
 
+    private final class BlockingOnceDetector: Detector, @unchecked Sendable {
+        let threat = SecurityThreat.jailbreak
+        private let started = DispatchSemaphore(value: 0)
+        private let release = DispatchSemaphore(value: 0)
+        private let calls = LockedState(0)
+
+        func run() -> [String]? {
+            let call = calls.withLock { value -> Int in value += 1; return value }
+            if call == 1 {
+                started.signal()
+                _ = release.wait(timeout: .now() + 5)
+            }
+            return ["suspiciousPath(\"/x\")"]
+        }
+
+        func waitUntilStarted() -> Bool {
+            started.wait(timeout: .now() + 5) == .success
+        }
+
+        func allowToFinish() {
+            release.signal()
+        }
+    }
+
+    func testWaiterAfterConfigureDuringInFlightCheck_doesNotReturnEmptyResult() {
+        let detector = BlockingOnceDetector()
+        let monitor = SecurityMonitor(configuration: .disabled, detectors: [detector])
+        monitor.checkCoalescingWindow = 0
+
+        let firstDone = expectation(description: "first check")
+        DispatchQueue.global().async {
+            _ = monitor.performCheck()
+            firstDone.fulfill()
+        }
+        XCTAssertTrue(detector.waitUntilStarted())
+
+        monitor.configure(.disabled)
+
+        let secondDone = expectation(description: "second check")
+        let secondResult = LockedState<SecurityResult?>(nil)
+        DispatchQueue.global().async {
+            secondResult.withLock { $0 = monitor.performCheck() }
+            secondDone.fulfill()
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+
+        detector.allowToFinish()
+        wait(for: [firstDone, secondDone], timeout: 10)
+
+        XCTAssertEqual(secondResult.withLock { $0 }?.threats, [.jailbreak])
+    }
+
     func testIgnoredCheckRemovesOnlyThatEvidence() {
         let detector = StubDetector(threat: .jailbreak, evidence: ["suspiciousPath(\"/x\")", "urlSchemeResponds(\"a://\")"])
         let config = DeviceSecurityConfiguration.disabled.withIgnoredChecks(["suspiciousPath"])

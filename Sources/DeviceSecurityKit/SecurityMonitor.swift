@@ -286,52 +286,55 @@ public final class SecurityMonitor: SecurityMonitorType, @unchecked Sendable {
 
     @discardableResult
     func executeCheckCycle() -> SecurityResult {
-        checkLock.lock()
-        if let cached = _lastCheckResult, let time = _lastCheckTime,
-           Date().timeIntervalSince(time) < _checkCoalescingWindow {
-            checkLock.unlock()
-            return cached
-        }
-        var ownGroup: DispatchGroup?
-        let epoch = _cacheEpoch
-        if let inFlight = _inFlightCheckGroup {
-            if Thread.isMainThread {
-                if let cached = _lastCheckResult {
-                    checkLock.unlock()
-                    return cached
-                }
+        while true {
+            checkLock.lock()
+            if let cached = _lastCheckResult, let time = _lastCheckTime,
+               Date().timeIntervalSince(time) < _checkCoalescingWindow {
                 checkLock.unlock()
-            } else {
-                checkLock.unlock()
-                inFlight.wait()
-                checkLock.lock()
-                let result = _lastCheckResult ?? SecurityResult(threats: [], evidence: [:])
-                checkLock.unlock()
-                return result
+                return cached
             }
-        } else {
-            let group = DispatchGroup()
-            group.enter()
-            _inFlightCheckGroup = group
-            ownGroup = group
+            var ownGroup: DispatchGroup?
+            let epoch = _cacheEpoch
+            if let inFlight = _inFlightCheckGroup {
+                if Thread.isMainThread {
+                    if let cached = _lastCheckResult {
+                        checkLock.unlock()
+                        return cached
+                    }
+                    checkLock.unlock()
+                } else {
+                    checkLock.unlock()
+                    inFlight.wait()
+                    checkLock.lock()
+                    let result = _lastCheckResult
+                    checkLock.unlock()
+                    if let result { return result }
+                    continue
+                }
+            } else {
+                let group = DispatchGroup()
+                group.enter()
+                _inFlightCheckGroup = group
+                ownGroup = group
+                checkLock.unlock()
+            }
+
+            let (result, diagnostics) = gatherThreats()
+            let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
+            let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
+            fire(outcome, timedOut: timedOut)
+
+            checkLock.lock()
+            if epoch == _cacheEpoch {
+                _lastCheckResult = result
+                _lastCheckTime = Date()
+            }
+            if ownGroup != nil { _inFlightCheckGroup = nil }
             checkLock.unlock()
+
+            ownGroup?.leave()
+            return result
         }
-
-        let (result, diagnostics) = gatherThreats()
-        let timedOut = diagnostics.filter { $0.value.timedOut }.keys.sorted()
-        let outcome = state.withLock { applyResult(result, diagnostics: diagnostics, to: &$0) }
-        fire(outcome, timedOut: timedOut)
-
-        checkLock.lock()
-        if epoch == _cacheEpoch {
-            _lastCheckResult = result
-            _lastCheckTime = Date()
-        }
-        if ownGroup != nil { _inFlightCheckGroup = nil }
-        checkLock.unlock()
-
-        ownGroup?.leave()
-        return result
     }
 
     // MARK: - Async
