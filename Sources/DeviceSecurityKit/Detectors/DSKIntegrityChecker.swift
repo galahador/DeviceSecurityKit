@@ -12,7 +12,6 @@ import MachO
 internal struct DSKIntegrityChecker {
 
     private static let logger = SecurityLogger.security(subsystem: "DSKIntegrityChecker")
-    private static let checksumQueue = DispatchQueue(label: "3ef172bfa796")
 
     // MARK: - Public
 
@@ -123,12 +122,12 @@ internal struct DSKIntegrityChecker {
         ("__TEXT", "__const"),
     ]
 
-    private static var _baselineChecksums: [String: UInt64] = [:]
-    private static var _baselinePrologues: [UInt64] = []
+    private static let baselineChecksums = LockedState<[String: UInt64]>([:])
+    private static let baselinePrologues = LockedState<[UInt64]>([])
 
     internal static func captureBaseline() {
 #if !targetEnvironment(simulator)
-        guard checksumQueue.sync(execute: { _baselineChecksums.isEmpty }) else { return }
+        guard baselineChecksums.withLock({ $0.isEmpty }) else { return }
         var checksums: [String: UInt64] = [:]
         for (segment, section) in monitoredSections {
             if let checksum = computeSectionChecksum(segment: segment, section: section) {
@@ -136,17 +135,17 @@ internal struct DSKIntegrityChecker {
             }
         }
         let prologues = criticalFunctionPointers().map(prologueChecksum)
-        checksumQueue.sync {
-            guard _baselineChecksums.isEmpty else { return }
-            _baselineChecksums = checksums
-            _baselinePrologues = prologues
+        baselineChecksums.withLock { current in
+            guard current.isEmpty else { return }
+            current = checksums
         }
+        baselinePrologues.withLock { $0 = prologues }
 #endif
     }
 
     private static func checkSectionChecksums() -> Bool {
 #if !targetEnvironment(simulator)
-        let baselines = checksumQueue.sync { _baselineChecksums }
+        let baselines = baselineChecksums.withLock { $0 }
         guard !baselines.isEmpty else { return false }
 
         for (segment, section) in monitoredSections {
@@ -169,7 +168,7 @@ internal struct DSKIntegrityChecker {
 
     private static func checkFunctionPrologues() -> Bool {
 #if !targetEnvironment(simulator)
-        let baseline = checksumQueue.sync { _baselinePrologues }
+        let baseline = baselinePrologues.withLock { $0 }
         guard !baseline.isEmpty else { return false }
 
         let current = criticalFunctionPointers().map(prologueChecksum)

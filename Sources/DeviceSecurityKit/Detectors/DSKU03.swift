@@ -74,13 +74,17 @@ final class DSKU03 {
     }
     
     // MARK: - Public
-    public static var timingThreshold: UInt64 = 10
+    private static let timingThresholdStorage = LockedState<UInt64>(10)
+
+    public static var timingThreshold: UInt64 {
+        get { timingThresholdStorage.withLock { $0 } }
+        set { timingThresholdStorage.withLock { $0 = newValue } }
+    }
 
     // MARK: - Private Properties
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let debuggerDetectorList = DebuggerDetectorList()
-    private static let exceptionPortLock = NSLock()
-    private static var exceptionPortBaseline: Set<String>?
+    private static let exceptionPortBaseline = LockedState<Set<String>?>(nil)
     
     // MARK: - PT_DENY_ATTACH Hardening
 #if !DEBUG
@@ -147,18 +151,7 @@ final class DSKU03 {
     }
     
     public static func getDetectionResults() -> [String: Bool] {
-        let hardware = checkHardwareDebugRegisters()
-        return [
-            Constants.methodSysctl: checkDebuggerWithSysctl(),
-            Constants.methodPtrace: checkDebuggerWithPtrace(),
-            Constants.methodParentProcess: checkDebuggerWithGetppid(),
-            Constants.methodEnvironment: checkDebuggerEnvironment(),
-            Constants.methodTiming: checkTimingAnalysis(),
-            Constants.methodBreakpoint: checkBreakpointDetection(),
-            Constants.methodHardwareBreakpoint: hardware.breakpoint,
-            Constants.methodHardwareWatchpoint: hardware.watchpoint,
-            Constants.methodExceptionPorts: checkExceptionPorts()
-        ]
+        Dictionary(uniqueKeysWithValues: runAllChecks().map { ($0.0, $0.1) })
     }
 
     static func enabledDebugRegisters(control: [UInt64]) -> Int {
@@ -425,14 +418,13 @@ final class DSKU03 {
             }
         }
 
-        exceptionPortLock.lock()
-        defer { exceptionPortLock.unlock() }
-        guard let baseline = exceptionPortBaseline else {
-            exceptionPortBaseline = signatures
-            return false
+        let added: Set<String> = exceptionPortBaseline.withLock { stored in
+            guard let baseline = stored else {
+                stored = signatures
+                return []
+            }
+            return signatures.subtracting(baseline)
         }
-
-        let added = signatures.subtracting(baseline)
         if !added.isEmpty {
             logger.info(Constants.newExceptionPort(added.sorted().joined(separator: Constants.listSeparator)))
         }

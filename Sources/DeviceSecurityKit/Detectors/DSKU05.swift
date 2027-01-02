@@ -44,6 +44,14 @@ final class DSKU05 {
     private static let logger = SecurityLogger.security(subsystem: Constants.loggerSubsystem)
     private static let o = StringObfuscator.shared
 
+    private static let resultCache = LockedState<(date: Date, value: Bool)?>(nil)
+    private static let resultCacheIntervalStorage = LockedState<TimeInterval>(5)
+
+    static var resultCacheInterval: TimeInterval {
+        get { resultCacheIntervalStorage.withLock { $0 } }
+        set { resultCacheIntervalStorage.withLock { $0 = newValue } }
+    }
+
     private static let connectionClass = o.reveal([0xE8, 0x32, 0x18, 0xF1, 0xC7, 0x0B, 0x28, 0xAE, 0x37,
                                                    0x21, 0xA5, 0xCC, 0xBF, 0x61, 0x32, 0x18, 0xA9, 0x1F,
                                                    0xE7])
@@ -134,10 +142,16 @@ final class DSKU05 {
     ]
     
     public static func isSwizzled() -> Bool {
-        return checkSystemMethodOrigins()
+        let now = Date()
+        if let cached = resultCache.withLock({ $0 }), now.timeIntervalSince(cached.date) < resultCacheInterval {
+            return cached.value
+        }
+        let result = checkSystemMethodOrigins()
         || checkAppClassIntegrity()
         || checkKnownSwizzlingLibraries()
         || checkSwiftMetadataIntegrity()
+        resultCache.withLock { $0 = (now, result) }
+        return result
     }
     
     // MARK: - Check 1: Method IMP origin

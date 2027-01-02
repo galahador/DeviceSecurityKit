@@ -51,9 +51,21 @@ enum ThreatCatalog {
     static func register(_ info: ThreatInfo) {
         guard byThreat[info.threat] == nil else { return }
         custom.withLock { $0[info.threat] = info }
+        rulesCache.withLock { $0.removeAll() }
     }
 
     private static let custom = LockedState<[SecurityThreat: ThreatInfo]>([:])
+    private static let rulesCache = LockedState<[SecurityThreat: [String: Double]]>([:])
+
+    static func evidenceWeights(for threat: SecurityThreat) -> [String: Double] {
+        if let cached = rulesCache.withLock({ $0[threat] }) { return cached }
+        var weights: [String: Double] = [:]
+        for rule in info(for: threat)?.evidenceWeights ?? [] {
+            weights[rule.check] = rule.weight
+        }
+        rulesCache.withLock { $0[threat] = weights }
+        return weights
+    }
 
     static func status(for threats: [SecurityThreat]) -> SecurityStatus {
         all.first { threats.contains($0.threat) }?.status ?? .compromised

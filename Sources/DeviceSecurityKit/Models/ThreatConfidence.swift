@@ -58,12 +58,14 @@ public enum ConfidenceEngine {
     public static func score(for threat: SecurityThreat, evidence: [String], policy: ConfidencePolicy) -> Double {
         let fallback = clamp(policy.threatWeights[threat] ?? ThreatCatalog.info(for: threat)?.confidence ?? 0.5)
         guard !evidence.isEmpty else { return fallback }
-        let rules = ThreatCatalog.info(for: threat)?.evidenceWeights ?? []
-        let overrides = policy.evidenceWeights.sorted { $0.key.count > $1.key.count }
+        let rules = ThreatCatalog.evidenceWeights(for: threat)
+        let overrides: [(key: String, value: Double)] = policy.evidenceWeights.isEmpty
+            ? []
+            : policy.evidenceWeights.sorted { $0.key.count > $1.key.count }
         let miss = evidence.reduce(1.0) { partial, item in
             let check = Evidence(item).check
             let weight = overrides.first { item.hasPrefix($0.key) }?.value
-                ?? rules.first { $0.check == check }?.weight
+                ?? rules[check]
                 ?? fallback
             return partial * (1 - clamp(weight))
         }

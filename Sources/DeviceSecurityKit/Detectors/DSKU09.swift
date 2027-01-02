@@ -44,8 +44,7 @@ final class DSKU09 {
 
     // MARK: - Check 2: Validate file hashes against CodeResources
 
-    private static let hashCacheLock = NSLock()
-    private static var hashCache: (stamp: [Int], mismatches: [String])?
+    private static let hashCache = LockedState<(stamp: [Int], mismatches: [String])?>(nil)
 
     private static func cachedHashMismatches(_ analyzer: AppBundleAnalyzer) -> [String] {
         var stamp: [Int] = []
@@ -58,12 +57,12 @@ final class DSKU09 {
             stamp += [Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
         }
 
-        hashCacheLock.lock()
-        defer { hashCacheLock.unlock() }
-        if let cache = hashCache, cache.stamp == stamp { return cache.mismatches }
-        let mismatches = analyzer.codeResourcesHashMismatches()
-        hashCache = (stamp, mismatches)
-        return mismatches
+        return hashCache.withLock { cache in
+            if let cache, cache.stamp == stamp { return cache.mismatches }
+            let mismatches = analyzer.codeResourcesHashMismatches()
+            cache = (stamp, mismatches)
+            return mismatches
+        }
     }
 
     private static func checkCodeResourcesHashes() -> Bool {
@@ -83,13 +82,42 @@ final class DSKU09 {
 
     // MARK: - Check 3: Mach-O LC_CODE_SIGNATURE load command
 
+    private static let signatureCache = LockedState<(stamp: [Int], value: Bool)?>(nil)
+    private static let profileCache = LockedState<(stamp: [Int], value: [String: Any]?)?>(nil)
+
+    private static func fileStamp(_ path: String) -> [Int] {
+        var info = stat()
+        guard stat(path, &info) == 0 else { return [-1] }
+        return [Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+    }
+
+    private static func cachedHasMachOCodeSignature(_ analyzer: AppBundleAnalyzer) -> Bool {
+        let stamp = fileStamp(analyzer.executablePath)
+        if let cached = signatureCache.withLock({ $0 }), cached.stamp == stamp {
+            return cached.value
+        }
+        let value = analyzer.hasMachOCodeSignature()
+        signatureCache.withLock { $0 = (stamp, value) }
+        return value
+    }
+
+    private static func cachedProvisioningProfile(_ analyzer: AppBundleAnalyzer) -> [String: Any]? {
+        let stamp = fileStamp(analyzer.bundlePath + "/embedded.mobileprovision")
+        if let cached = profileCache.withLock({ $0 }), cached.stamp == stamp {
+            return cached.value
+        }
+        let value = analyzer.provisioningProfile()
+        profileCache.withLock { $0 = (stamp, value) }
+        return value
+    }
+
     private static func checkMachOCodeSignature() -> Bool {
 #if targetEnvironment(simulator)
         return false
 #else
         guard let analyzer else { return false }
 
-        if !analyzer.hasMachOCodeSignature() {
+        if !cachedHasMachOCodeSignature(analyzer) {
             logger.warning("LC_CODE_SIGNATURE load command missing — binary may be re-signed or stripped")
             return true
         }
@@ -104,7 +132,7 @@ final class DSKU09 {
 #else
         guard let analyzer else { return false }
 
-        guard let plist = analyzer.provisioningProfile() else {
+        guard let plist = cachedProvisioningProfile(analyzer) else {
             return false
         }
 

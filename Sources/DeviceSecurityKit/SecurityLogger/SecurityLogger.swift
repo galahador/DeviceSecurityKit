@@ -12,7 +12,7 @@ import os.log
 #endif
 
 // MARK: - SecurityLogger Manager
-public final class SecurityLogger {
+public final class SecurityLogger: @unchecked Sendable {
     
     // MARK: - Public Types
     

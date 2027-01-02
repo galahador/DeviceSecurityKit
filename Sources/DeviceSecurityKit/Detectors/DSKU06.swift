@@ -90,13 +90,19 @@ final class DSKU06 {
     // MARK: - Public
 
     public static func isFunctionHooked() -> Bool {
-        return checkSystemFunctionOrigins()
-            || checkHookingFrameworkSymbols()
-            || checkFunctionPrologues()
+        !collectEvidence().isEmpty
     }
+
+    private static let scanWindow = 16
 
     public static func collectEvidence() -> [String] {
         var evidence: [String] = []
+
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        for name in hookingSymbols where dlsym(rtldDefault, name) != nil {
+            logger.warning(Constants.hookingSymbol(SecurityLogger.redact(name)))
+            evidence.append(Constants.hookingSymbol(name))
+        }
 
         guard let handle = dlopen(nil, RTLD_NOW) else { return evidence }
         defer { dlclose(handle) }
@@ -105,11 +111,13 @@ final class DSKU06 {
             guard let sym = dlsym(handle, name) else { continue }
             var info = Dl_info()
             guard dladdr(sym, &info) != 0, let fname = info.dli_fname else {
+                logger.warning(Constants.couldNotResolveImage)
                 evidence.append(Constants.hookedFunction(name, redirectedTo: Constants.unknownTarget))
                 continue
             }
             let imagePath = String(cString: fname)
             if !SystemImageValidator.shared.isSystemImage(imagePath) {
+                logger.warning(Constants.redirectedToNonSystem(SecurityLogger.redact(imagePath)))
                 evidence.append(Constants.hookedFunction(name, redirectedTo: imagePath))
             }
         }
@@ -122,9 +130,23 @@ final class DSKU06 {
             let second = instructions.advanced(by: 1).pointee
 
             if first == 0x58000050 && second == 0xD61F0200 {
+                logger.warning(Constants.fridaTrampolineLog(SecurityLogger.redact(name)))
                 evidence.append(Constants.fridaTrampolineEvidence(name))
-            } else if (first & 0xFC000000) == 0x14000000, isBranchToUnknownCode(instructions) {
+                continue
+            }
+            if (first & 0xFC000000) == 0x14000000, isBranchToUnknownCode(instructions) {
+                logger.warning(Constants.suspiciousBranch(SecurityLogger.redact(name)))
                 evidence.append(Constants.prologuePatchEvidence(name))
+                continue
+            }
+            for offset in 1..<scanWindow {
+                let a = instructions.advanced(by: offset).pointee
+                let b = instructions.advanced(by: offset + 1).pointee
+                if a == 0x58000050 && b == 0xD61F0200 {
+                    logger.warning(Constants.splicedTrampoline(SecurityLogger.redact(name), offset))
+                    evidence.append(Constants.splicedTrampoline(name, offset))
+                    break
+                }
             }
         }
 #endif
@@ -138,80 +160,5 @@ final class DSKU06 {
         var info = Dl_info()
         guard dladdr(target, &info) != 0, let fname = info.dli_fname else { return true }
         return !SystemImageValidator.shared.isSystemImage(String(cString: fname))
-    }
-
-    // MARK: - Check: Hooking framework symbols (Substrate, libhooker, substitute)
-
-    private static func checkHookingFrameworkSymbols() -> Bool {
-        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-        for name in hookingSymbols {
-            if dlsym(rtldDefault, name) != nil {
-                logger.warning(Constants.hookingSymbol(SecurityLogger.redact(name)))
-                return true
-            }
-        }
-        return false
-    }
-
-    // MARK: - Check: System function validation
-
-    private static func checkSystemFunctionOrigins() -> Bool {
-        guard let handle = dlopen(nil, RTLD_NOW) else { return false }
-        defer { dlclose(handle) }
-
-        for name in hookedFunctionNames {
-            guard let sym = dlsym(handle, name) else { continue }
-
-            var info = Dl_info()
-            guard dladdr(sym, &info) != 0, let fname = info.dli_fname else {
-                logger.warning(Constants.couldNotResolveImage)
-                return true
-            }
-
-            let imagePath = String(cString: fname)
-            if !SystemImageValidator.shared.isSystemImage(imagePath) {
-                logger.warning(Constants.redirectedToNonSystem(SecurityLogger.redact(imagePath)))
-                return true
-            }
-        }
-
-        return false
-    }
-
-    private static func checkFunctionPrologues() -> Bool {
-#if arch(arm64)
-        guard let handle = dlopen(nil, RTLD_NOW) else { return false }
-        defer { dlclose(handle) }
-
-        let scanWindow = 16
-
-        for name in hookedTargets {
-            guard let sym = dlsym(handle, name) else { continue }
-
-            let instructions = UnsafeRawPointer(sym).assumingMemoryBound(to: UInt32.self)
-            let first  = instructions.pointee
-            let second = instructions.advanced(by: 1).pointee
-
-            if first == 0x58000050 && second == 0xD61F0200 {
-                logger.warning(Constants.fridaTrampolineLog(SecurityLogger.redact(name)))
-                return true
-            }
-
-            if (first & 0xFC000000) == 0x14000000, isBranchToUnknownCode(instructions) {
-                logger.warning(Constants.suspiciousBranch(SecurityLogger.redact(name)))
-                return true
-            }
-
-            for offset in 1..<scanWindow {
-                let a = instructions.advanced(by: offset).pointee
-                let b = instructions.advanced(by: offset + 1).pointee
-                if a == 0x58000050 && b == 0xD61F0200 {
-                    logger.warning(Constants.splicedTrampoline(SecurityLogger.redact(name), offset))
-                    return true
-                }
-            }
-        }
-#endif
-        return false
     }
 }

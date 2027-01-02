@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import CommonCrypto
+import CryptoKit
 import MachO
 
 public enum MachOCodeSignature {
@@ -127,7 +127,7 @@ public enum MachOCodeSignature {
             let hashSize = Int(raw[cd + 36])
             let hashType = Int(raw[cd + 37])
             let pageShift = Int(raw[cd + 39])
-            guard hashType == 2, hashSize == Int(CC_SHA256_DIGEST_LENGTH), pageShift < 31,
+            guard hashType == 2, hashSize == SHA256.Digest.byteCount, pageShift < 31,
                   cs.sliceStart + codeLimit <= raw.count else { return false }
             let pageSize = pageShift == 0 ? codeLimit : 1 << pageShift
             guard pageSize > 0, (codeLimit + pageSize - 1) / pageSize == slotCount,
@@ -249,18 +249,10 @@ public enum MachOCodeSignature {
     
     // MARK: - Hashing
     public static func sha256Hex(_ data: Data) -> String {
-        var hash = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes { buffer in
-            _ = CC_SHA256(buffer.baseAddress, CC_LONG(buffer.count), &hash)
-        }
-        return hash.map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
-    
+
     public static func sha256(_ data: Data) -> Data {
-        var hash = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        data.withUnsafeBytes { buffer in
-            _ = CC_SHA256(buffer.baseAddress, CC_LONG(buffer.count), &hash)
-        }
-        return Data(hash)
+        Data(SHA256.hash(data: data))
     }
 }

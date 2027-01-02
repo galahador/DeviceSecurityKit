@@ -10,11 +10,21 @@ import Security
 public final class DSKU12: DSKReportSigning, @unchecked Sendable {
     
     public static let shared = DSKU12()
-    
+
     private let keyQueue = DispatchQueue(label: "com.dsk.report-signer.key")
     private let keychainService = "com.dsk.signing"
     private let keychainAccount = "report-key"
     private var accessibilityMigrated = false
+    private let keyGenerationStorage = LockedState(0)
+#if targetEnvironment(simulator)
+    private var cachedSoftwareKey: P256.Signing.PrivateKey?
+#else
+    private var cachedSecureEnclaveKey: SecureEnclave.P256.Signing.PrivateKey?
+#endif
+
+    internal var keyGeneration: Int {
+        keyGenerationStorage.withLock { $0 }
+    }
     
     private init() {}
     
@@ -50,7 +60,17 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
             guard status == errSecSuccess || status == errSecItemNotFound else {
                 throw DSKSigningError.keychainError(status)
             }
+            clearCachedKey()
         }
+    }
+
+    private func clearCachedKey() {
+#if targetEnvironment(simulator)
+        cachedSoftwareKey = nil
+#else
+        cachedSecureEnclaveKey = nil
+#endif
+        keyGenerationStorage.withLock { $0 += 1 }
     }
 
     // MARK: - Private
@@ -101,15 +121,19 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
 #if !targetEnvironment(simulator)
     private func secureEnclaveKey() throws -> SecureEnclave.P256.Signing.PrivateKey {
         try keyQueue.sync {
+            if let cached = cachedSecureEnclaveKey { return cached }
             if let data = try readStoredKey() {
                 if let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data) {
                     migrateAccessibility()
+                    cachedSecureEnclaveKey = key
                     return key
                 }
                 SecItemDelete(identityQuery as CFDictionary)
             }
             let key = try SecureEnclave.P256.Signing.PrivateKey()
             try storeKey(key.dataRepresentation)
+            cachedSecureEnclaveKey = key
+            keyGenerationStorage.withLock { $0 += 1 }
             return key
         }
     }
@@ -119,13 +143,17 @@ public final class DSKU12: DSKReportSigning, @unchecked Sendable {
 #if targetEnvironment(simulator)
     private func softwareKey() throws -> P256.Signing.PrivateKey {
         try keyQueue.sync {
+            if let cached = cachedSoftwareKey { return cached }
             if let data = try readStoredKey() {
                 let key = try P256.Signing.PrivateKey(rawRepresentation: data)
                 migrateAccessibility()
+                cachedSoftwareKey = key
                 return key
             }
             let key = P256.Signing.PrivateKey()
             try storeKey(key.rawRepresentation)
+            cachedSoftwareKey = key
+            keyGenerationStorage.withLock { $0 += 1 }
             return key
         }
     }

@@ -133,6 +133,9 @@ public final class DeviceIdentity: @unchecked Sendable {
     private let publicKey: () throws -> Data
     private let onRotate: () -> Void
     private var launchChange: InstallChange?
+    private var cachedBinding: DeviceIdentityBinding?
+    private var cachedKeyGeneration: Int?
+    private var bindingGeneration = 0
 
     private convenience init() {
         self.init(
@@ -156,14 +159,32 @@ public final class DeviceIdentity: @unchecked Sendable {
     // MARK: - Public
 
     public func binding() throws -> DeviceIdentityBinding {
+        lock.lock()
+        if let cached = cachedBinding, cachedKeyGeneration == DSKU12.shared.keyGeneration {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
         let id = try currentInstallID()
+        lock.lock()
+        let generation = bindingGeneration
+        lock.unlock()
         let key = try publicKey()
 #if targetEnvironment(simulator)
         let hardwareBacked = false
 #else
         let hardwareBacked = true
 #endif
-        return DeviceIdentityBinding(installID: id, secureEnclavePublicKey: key, isHardwareBacked: hardwareBacked)
+        let binding = DeviceIdentityBinding(installID: id, secureEnclavePublicKey: key, isHardwareBacked: hardwareBacked)
+        let keyGeneration = DSKU12.shared.keyGeneration
+        lock.lock()
+        if bindingGeneration == generation {
+            cachedBinding = binding
+            cachedKeyGeneration = keyGeneration
+        }
+        lock.unlock()
+        return binding
     }
 
     public func sign(_ result: SecurityResult, nonce: String = UUID().uuidString, privacy: PrivacyPolicy = .standard) throws -> SignedSecurityReport {
@@ -187,6 +208,7 @@ public final class DeviceIdentity: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         store.clear()
+        invalidateCachedBinding()
         onRotate()
     }
 
@@ -229,7 +251,14 @@ public final class DeviceIdentity: @unchecked Sendable {
         let fresh = UUID().uuidString
         guard store.saveKeychainID(fresh) else { throw DeviceIdentityError.storageUnavailable }
         store.setMarker(fresh)
+        invalidateCachedBinding()
         return fresh
+    }
+
+    private func invalidateCachedBinding() {
+        cachedBinding = nil
+        cachedKeyGeneration = nil
+        bindingGeneration += 1
     }
 }
 

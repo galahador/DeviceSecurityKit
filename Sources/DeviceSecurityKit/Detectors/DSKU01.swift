@@ -85,15 +85,7 @@ final class DSKU01 {
     }
 
     public static func isJailbroken(includeForkCheck: Bool) -> Bool {
-        return checkJailbreakFiles()
-            || checkSandboxIntegrity()
-            || (includeForkCheck && checkForkCapability())
-            || checkSuspiciousURLSchemes()
-            || checkSymbolicLinks()
-            || checkSuspiciousEnvironmentVars()
-            || checkPrebootJailbreakPaths()
-            || checkAntiDetectionToolLoadedImages()
-            || !DopamineDetector.collectEvidence().isEmpty
+        !getDetectionDetails(includeForkCheck: includeForkCheck).isEmpty
     }
     
     public static func getDetectionDetails(includeForkCheck: Bool = false) -> [String] {
@@ -128,7 +120,11 @@ final class DSKU01 {
     }
 
     private static func collectURLSchemeEvidence() -> [String] {
-        (respondingURLSchemes() ?? []).map { Constants.urlSchemeResponds($0) }
+        guard let responding = respondingURLSchemes() else {
+            logger.debug(Constants.urlSchemeCheckSkipped)
+            return []
+        }
+        return responding.map { Constants.urlSchemeResponds($0) }
     }
 
     private static func collectEnvVarEvidence() -> [String] {
@@ -153,6 +149,7 @@ final class DSKU01 {
             guard let rawName = _dyld_get_image_name(i) else { continue }
             let path = String(cString: rawName).lowercased()
             for marker in markers where path.contains(marker) {
+                logger.warning(Constants.antiDetectionTweakLog)
                 found.append(Constants.antiDetectionTool(path))
             }
         }
@@ -181,17 +178,7 @@ final class DSKU01 {
     }
 
     // MARK: - Private Detection Methods
-    
-    private static func checkJailbreakFiles() -> Bool {
-        for path in filesystemPaths {
-            if FileManager.default.fileExists(atPath: path) {
-                return true
-            }
-        }
-        
-        return false
-    }
-    
+
     private static func checkSandboxIntegrity() -> Bool {
         for testPath in jailbreakListOptions.testPaths {
             do {
@@ -206,36 +193,11 @@ final class DSKU01 {
         return false
     }
     
-    private static func checkSuspiciousURLSchemes() -> Bool {
-        guard let responding = respondingURLSchemes() else {
-            logger.debug(Constants.urlSchemeCheckSkipped)
-            return false
-        }
-        return !responding.isEmpty
-    }
-    
-    private static func checkSymbolicLinks() -> Bool {
-        return filesystemPaths.contains { isSymbolicLink($0) }
-    }
-
     static func isSymbolicLink(_ path: String) -> Bool {
         var buffer = [CChar](repeating: 0, count: 1)
         return readlink(path, &buffer, buffer.count) >= 0
     }
-    
-    private static func checkSuspiciousEnvironmentVars() -> Bool {
-#if DEBUG
-        return false
-#else
-        for envVar in jailbreakListOptions.suspiciousVars {
-            if isSuspiciousEnvVar(envVar) {
-                return true
-            }
-        }
-        return false
-#endif
-    }
-    
+
     private static func checkForkCapability() -> Bool {
 #if os(iOS) && !targetEnvironment(simulator)
         typealias ForkType = @convention(c) () -> pid_t
@@ -264,31 +226,4 @@ final class DSKU01 {
     }
     
     private static let prebootPath = StringObfuscator.shared.reveal([0xA9, 0x23, 0x82, 0x28, 0x8C, 0x15, 0xC7, 0x4C, 0xBB, 0x96, 0x9A, 0xA2, 0x84, 0xDB, 0x6D, 0x57, 0x49, 0x28, 0xAC, 0x48])
-    
-    private static func checkPrebootJailbreakPaths() -> Bool {
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: prebootPath) else {
-            return false
-        }
-        for entry in entries {
-            let jbPath = Constants.prebootJailbreakPath(prebootPath, entry)
-            if FileManager.default.fileExists(atPath: jbPath) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private static func checkAntiDetectionToolLoadedImages() -> Bool {
-        let markers = jailbreakListOptions.antiDetectionToolMarkers
-        let count = _dyld_image_count()
-        for i in 0..<count {
-            guard let rawName = _dyld_get_image_name(i) else { continue }
-            let path = String(cString: rawName).lowercased()
-            for marker in markers where path.contains(marker) {
-                logger.warning(Constants.antiDetectionTweakLog)
-                return true
-            }
-        }
-        return false
-    }
 }

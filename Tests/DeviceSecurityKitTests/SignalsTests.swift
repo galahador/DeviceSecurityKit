@@ -104,6 +104,24 @@ final class SignalsTests: XCTestCase {
         XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 1_060, monotonic: 220))
     }
 
+    func testClockRollback_collectEvidenceThrottlesBaselineWrites() {
+        let defaults = UserDefaults(suiteName: "dsk.tests.clock.throttle")!
+        defaults.removePersistentDomain(forName: "dsk.tests.clock.throttle")
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_000, monotonic: 100))
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_010, monotonic: 110))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_000, 100])
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_060, monotonic: 160))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_060, 160])
+    }
+
+    func testClockRollback_collectEvidenceRebaselinesAfterReboot() {
+        let defaults = UserDefaults(suiteName: "dsk.tests.clock.reboot")!
+        defaults.removePersistentDomain(forName: "dsk.tests.clock.reboot")
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_000, monotonic: 1_000))
+        XCTAssertNil(ClockRollbackDetector.collectEvidence(defaults: defaults, now: 10_010, monotonic: 10))
+        XCTAssertEqual(defaults.array(forKey: "500827d8e22f") as? [Double], [10_010, 10])
+    }
+
     func testMissingSchemesWarning_whenNothingDeclared() {
         XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: nil))
         XCTAssertNotNil(DSKU01.missingQueriedSchemesWarning(declared: ["other"]))

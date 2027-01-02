@@ -6,7 +6,7 @@
 //
 
 import Foundation
-public struct SecurityLoggerConfiguration {
+public struct SecurityLoggerConfiguration: @unchecked Sendable {
     public let enableLogging: Bool
     public let logLevel: SecurityLogger.LogLevel
     public let enableConsoleOutput: Bool

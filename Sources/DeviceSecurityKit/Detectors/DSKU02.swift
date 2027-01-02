@@ -13,10 +13,21 @@ final class DSKU02 {
 
     private static let logger = SecurityLogger.security(subsystem: "DSKU02")
     private static let o = StringObfuscator.shared
-    private static let cacheQueue = DispatchQueue(label: "c5add0ffc485", attributes: .concurrent)
-    private static var _portCheckCache: (date: Date, ports: [UInt16], openPorts: [UInt16], processCount: Int)?
+    private static let portCheckCache = LockedState<(date: Date, ports: [UInt16], openPorts: [UInt16], processCount: Int)?>(nil)
+    private static let portCheckCacheIntervalStorage = LockedState<TimeInterval>(5)
 
-    public static var portCheckCacheInterval: TimeInterval = 5
+    public static var portCheckCacheInterval: TimeInterval {
+        get { portCheckCacheIntervalStorage.withLock { $0 } }
+        set { portCheckCacheIntervalStorage.withLock { $0 = newValue } }
+    }
+
+    private static let configArtifactCache = LockedState<(date: Date, value: Bool)?>(nil)
+    private static let bundleScanCacheIntervalStorage = LockedState<TimeInterval>(30)
+
+    static var bundleScanCacheInterval: TimeInterval {
+        get { bundleScanCacheIntervalStorage.withLock { $0 } }
+        set { bundleScanCacheIntervalStorage.withLock { $0 = newValue } }
+    }
 
     public static let defaultPorts: [UInt16] = [27042, 27043, 27044, 27045, 1337]
 
@@ -49,14 +60,7 @@ final class DSKU02 {
 
     // MARK: - Public
     public static func isFridaDetected(portScanEnabled: Bool = true, ports: [UInt16]? = nil) -> Bool {
-        let images = loadedImagePaths()
-        return checkLoadedLibraries(images)
-            || checkFridaSymbols()
-            || checkGadgetArtifacts(images)
-            || checkFridaGadgetDylibSignature(images)
-            || !fridaThreadEvidence().isEmpty
-            || checkFridaServerFilesystemArtifacts()
-            || (portScanEnabled && checkFridaPort(ports: ports ?? defaultPorts))
+        !collectEvidence(portScanEnabled: portScanEnabled, ports: ports).isEmpty
     }
 
     public static func collectEvidence(portScanEnabled: Bool = true, ports: [UInt16]? = nil) -> [String] {
@@ -64,12 +68,14 @@ final class DSKU02 {
 
         let images = loadedImagePaths()
         for path in images where path.lowercased().contains(fridaMarker) {
+            logger.warning("Frida library detected in loaded images")
             evidence.append("loadedLibrary(\"\(path)\")")
         }
 
         let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
         for symbol in fridaSymbols {
             if dlsym(rtldDefault, symbol) != nil {
+                logger.warning("Frida symbol present in process memory")
                 evidence.append("fridaSymbol(\"\(symbol)\")")
             }
         }
@@ -92,6 +98,7 @@ final class DSKU02 {
         }
 
         for path in fridaServerArtifactPaths where FileManager.default.fileExists(atPath: path) {
+            logger.warning("frida-server filesystem artifact detected: \(SecurityLogger.redact(path))")
             evidence.append("fridaServerFilesystemArtifact(\"\(path)\")")
         }
 
@@ -133,23 +140,7 @@ final class DSKU02 {
     }
 
     // MARK: - Private
-    private static func checkLoadedLibraries(_ images: [String]) -> Bool {
-        guard images.contains(where: { $0.lowercased().contains(fridaMarker) }) else { return false }
-        logger.warning("Frida library detected in loaded images")
-        return true
-    }
 
-    private static func checkFridaSymbols() -> Bool {
-        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-
-        for symbol in fridaSymbols {
-            if dlsym(rtldDefault, symbol) != nil {
-                logger.warning("Frida symbol present in process memory")
-                return true
-            }
-        }
-        return false
-    }
 
     // The generic "frida" marker in `checkLoadedLibraries` misses Gadget
     private static func checkGadgetArtifacts(_ images: [String]) -> Bool {
@@ -174,16 +165,6 @@ final class DSKU02 {
         return false
     }
 
-    private static func checkFridaServerFilesystemArtifacts() -> Bool {
-        let fm = FileManager.default
-        for path in fridaServerArtifactPaths {
-            if fm.fileExists(atPath: path) {
-                logger.warning("frida-server filesystem artifact detected: \(SecurityLogger.redact(path))")
-                return true
-            }
-        }
-        return false
-    }
 
     private static func checkGadgetLoadedImages(_ images: [String]) -> Bool {
         for image in images {
@@ -199,6 +180,16 @@ final class DSKU02 {
     }
 
     private static func checkGadgetConfigArtifacts() -> Bool {
+        let now = Date()
+        if let cached = configArtifactCache.withLock({ $0 }), now.timeIntervalSince(cached.date) < bundleScanCacheInterval {
+            return cached.value
+        }
+        let value = scanGadgetConfigArtifacts()
+        configArtifactCache.withLock { $0 = (now, value) }
+        return value
+    }
+
+    private static func scanGadgetConfigArtifacts() -> Bool {
         guard let resourcePath = Bundle.main.resourcePath else { return false }
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(atPath: resourcePath) else { return false }
@@ -220,16 +211,13 @@ final class DSKU02 {
         return false
     }
 
-    private static func checkFridaPort(ports: [UInt16]) -> Bool {
-        !openFridaPorts(ports: ports).isEmpty
-    }
 
     private static func openFridaPorts(ports: [UInt16]) -> [UInt16] {
         let now = Date()
         let currentProcessCount = getProcessCount()
 
-        let cached: [UInt16]? = cacheQueue.sync(flags: .barrier) {
-            if let entry = _portCheckCache,
+        let cached: [UInt16]? = portCheckCache.withLock { entry in
+            if let entry,
                now.timeIntervalSince(entry.date) < portCheckCacheInterval,
                entry.processCount == currentProcessCount,
                entry.ports == ports {
@@ -240,9 +228,7 @@ final class DSKU02 {
         if let cached { return cached }
 
         let openPorts = performPortCheck(ports: ports)
-        cacheQueue.sync(flags: .barrier) {
-            _portCheckCache = (now, ports, openPorts, currentProcessCount)
-        }
+        portCheckCache.withLock { $0 = (now, ports, openPorts, currentProcessCount) }
         return openPorts
     }
 

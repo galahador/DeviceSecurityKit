@@ -69,10 +69,20 @@ final class DeviceIdentityTests: XCTestCase {
         let identity = makeIdentity()
         let first = try identity.binding()
         keychainUnavailable = true
-        XCTAssertThrowsError(try identity.binding()) { XCTAssertEqual($0 as? DeviceIdentityError, .storageUnavailable) }
+        XCTAssertThrowsError(try makeIdentity().binding()) { XCTAssertEqual($0 as? DeviceIdentityError, .storageUnavailable) }
         keychainUnavailable = false
         XCTAssertEqual(try identity.binding().installID, first.installID)
+        XCTAssertEqual(try makeIdentity().binding().installID, first.installID)
         XCTAssertEqual(rotations, 0)
+    }
+
+    func testBinding_isCachedUntilReset() throws {
+        let identity = makeIdentity()
+        let first = try identity.binding()
+        keyBytes = Data([9, 9, 9])
+        XCTAssertEqual(try identity.binding().secureEnclavePublicKey, first.secureEnclavePublicKey)
+        identity.reset()
+        XCTAssertNotEqual(try identity.binding().secureEnclavePublicKey, first.secureEnclavePublicKey)
     }
 
     func testReset_rotatesAndIssuesNewID() throws {

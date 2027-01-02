@@ -33,6 +33,13 @@ final class EmulatorDetectorTests: XCTestCase {
         XCTAssertGreaterThan(result.timestamp.timeIntervalSinceNow, -5)
     }
 
+    func testMinimumDetectionMethods_accessorRoundTrip() {
+        let original = DSKU07.minimumDetectionMethods
+        DSKU07.minimumDetectionMethods = original + 1
+        XCTAssertEqual(DSKU07.minimumDetectionMethods, original + 1)
+        DSKU07.minimumDetectionMethods = original
+    }
+
     // MARK: - SecurityResult Integration
 
     func testSecurityResult_isEmulator() {
